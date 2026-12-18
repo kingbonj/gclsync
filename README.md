@@ -17,7 +17,7 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 
 ![Gclsync showing My Drive, seven online-only items and an offline copy of Release notes](docs/screenshots/drive.png)
 
-*Gclsync 0.3.0 in ChromeOS Dark with a simulated Drive account.*
+*Gclsync 0.3.1 in ChromeOS Dark with a simulated Drive account.*
 
 ## How it works
 
@@ -36,10 +36,10 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 
 Gclsync targets Debian Cinnamon on Volmar. Enable Cinnamon’s **XApp Status Applet** for the panel icon. If you previously installed Gclsync with `sh install.sh`, [remove the per-user launcher first](docs/guide.md#install-or-upgrade) to avoid shadowing the package. Settings and offline files stay in place.
 
-For version 0.3.0, open the downloaded package with your package manager or run this in the download directory.
+For version 0.3.1, open the downloaded package with your package manager or run this in the download directory.
 
 ```sh
-sudo apt install ./gclsync_0.3.0_all.deb
+sudo apt install ./gclsync_0.3.1_all.deb
 ```
 
 Start **Gclsync** from the applications menu as your regular desktop user. Open **Settings**, select a service and choose **Connect** when ready. For Google Drive, add your Google login in **Online Accounts**. See [service setup](docs/guide.md#choose-a-service) for details.

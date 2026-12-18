@@ -9,15 +9,15 @@ from gclsync_app import themes
 d = Path(__file__).parent / "gclsync_app" / "icons"
 d.mkdir(exist_ok=True)
 # The panel often has just 16–24 pixels. Use a single strong outline and
-# a separate optical layout so the status glyph and the G stay apart.
+# a separate optical layout so the status badge and arrow stay apart.
 cloud = "M6 18.25C3.24 18.25 1.25 16.22 1.25 13.6C1.25 11.55 2.55 9.84 4.34 9.1A7.4 7.4 0 0 1 18.8 7.36a5.56 5.56 0 0 1-1.57 10.89Z"
-# Slight overlaps at the four joins prevent transparent seams at fractional sizes.
-letter = """<g fill="none" stroke-width="2.3">
- <path stroke="#e54e41" d="M7.24 8.02a4.25 4.25 0 0 1 6.78-1"/>
- <path stroke="#f7b729" d="M7.32 7.87a4.25 4.25 0 0 0 0 4.26"/>
- <path stroke="#28a368" d="M7.24 11.98a4.25 4.25 0 0 0 6.62 1.16"/>
- <path stroke="#3c82ee" d="M13.73 13.26A4.25 4.25 0 0 0 15.25 10H11"/>
-</g>"""
+# Use the same four-colour mark in the welcome illustration, launcher and tray.
+# The paths overlap slightly at each join to avoid hairline seams when scaled.
+illustration = (d / "welcome.svg").read_text()
+match = re.search(r'<g id="sync-arrow"[^>]*>.*?</g>', illustration, re.DOTALL)
+if not match:
+    raise ValueError("The welcome illustration must contain the sync-arrow group.")
+arrow = match[0]
 # Solid shapes keep the pause bars, cross-stroke and exclamation dot separate.
 symbols = {
     "off": ("#647187", '<rect x="15" y="17" width="6" height="2" rx=".65"/>'),
@@ -31,10 +31,10 @@ symbols = {
 }
 for name in ["gclsync", *symbols]:
     badge = ""
-    cloud_shift, letter_transform = "translate(0 1.5)", "translate(-.17 .5) scale(1.1)"
+    cloud_shift, arrow_transform = "translate(0 1.5)", "translate(1.2 2.5) scale(.94)"
     if name != "gclsync":
         cloud_shift = "translate(0 0)"
-        letter_transform = "translate(.55 .5) scale(.95)"
+        arrow_transform = "translate(1.65 2) scale(.8)"
         color, shape = symbols[name]
         badge = (
             f'<circle cx="18" cy="18" r="5" stroke="#152238" stroke-width="1" fill="{color}"/>'
@@ -43,7 +43,7 @@ for name in ["gclsync", *symbols]:
     markup = f'''<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 24 24">
  <defs><linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e6efff"/></linearGradient></defs>
  <path d="{cloud}" transform="{cloud_shift}" fill="url(#ice)" stroke="#6295e4" stroke-width="1.5" stroke-linejoin="round"/>
- <g transform="{letter_transform}">{letter}</g>{badge}
+ <g transform="{arrow_transform}">{arrow}</g>{badge}
 </svg>'''
     (d / (name + ".svg")).write_text(markup + "\n")
 

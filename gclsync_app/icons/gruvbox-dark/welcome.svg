@@ -12,10 +12,11 @@
  <path d="M20 84h8m-4-4v8M222 15h9m-4.5-4.5v9M295 78h8m-4-4v8" stroke="#fabd2f" stroke-width="2" stroke-linecap="round"/>
  <circle cx="98" cy="25" r="2.5" fill="#fabd2f"/><circle cx="212" cy="116" r="2.5" fill="#b8bb26"/>
  <g transform="translate(98 9)"><path d="M30 100C15 100 5 90 5 76c0-12 7-22 19-25C27 30 42 17 63 17c18 0 32 10 38 27 13 2 22 13 22 28 0 16-12 28-27 28z" fill="url(#paper)" stroke="#fabd2f" stroke-width="2.5"/>
- <g fill="none" stroke-width="11.4">
- <path stroke="#ff8a76" d="M40.2 49A26 26 0 0 1 82.4 42.6"/>
- <path stroke="#fe9b4d" d="M40.4 48.5A26 26 0 0 0 40.4 73.5"/>
- <path stroke="#b8bb26" d="M40.2 73A26 26 0 0 0 81.5 80.2"/>
- <path stroke="#8fc6bf" d="M81 80.6C88 75 90 68 90 61H63"/>
- </g></g>
+ <g transform="translate(6.5 11) scale(5)"><g id="sync-arrow" fill="none" stroke-width="2.35">
+  <path stroke="#8fc6bf" d="M15.157 9.116A4.25 4.25 0 0 1 13.617 13.349"/>
+  <path stroke="#b8bb26" d="M13.732 13.256A4.25 4.25 0 0 1 7.148 11.796"/>
+  <path stroke="#fe9b4d" d="M7.213 11.929A4.25 4.25 0 0 1 7.396 7.748"/>
+  <path stroke="#ff8a76" d="M7.319 7.875A4.25 4.25 0 0 1 11 5.75"/>
+  <path fill="#8fc6bf" d="M15.2 5.55 18.4 10H12Z"/>
+ </g></g></g>
 </svg>

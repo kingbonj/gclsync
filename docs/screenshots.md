@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Testing](testing.md)
 
-These captures show Gclsync 0.3.0 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
+These captures show Gclsync 0.3.1 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
 
 ## From login to the first file
 
@@ -46,7 +46,7 @@ Choose a service and preview the colours before saving. The Nextcloud address an
 | --- | --- |
 | [![Dropbox session sign-in screen](screenshots/dropbox.png)](screenshots/dropbox.png) | [![Nextcloud app password sign-in screen](screenshots/nextcloud.png)](screenshots/nextcloud.png) |
 
-The same five status symbols appear in each palette. The bottom row shows the ready icon at eight native sizes.
+The central circular arrow stays the same. The small badge at the lower right shows the current state. The bottom row shows the ready icon at eight native sizes.
 
 [![Icon comparison across the ChromeOS, Gruvbox and Srcery themes, with disconnected, ready, working, waiting and error states](screenshots/icons.png)](screenshots/icons.png)
 

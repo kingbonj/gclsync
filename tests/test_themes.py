@@ -50,6 +50,32 @@ class ThemeTests(unittest.TestCase):
                 self.assertNotIn(svg, seen)
                 seen.add(svg)
 
+    def test_launcher_tray_and_welcome_share_one_four_colour_arrow(self):
+        icons = themes.HERE / "icons"
+        paths = sorted(icons.rglob("*.svg"))
+        self.assertEqual(len(paths), 49)
+        master = None
+        for path in paths:
+            with self.subTest(path=path):
+                svg = ElementTree.parse(path)
+                arrows = svg.findall(".//*[@id='sync-arrow']")
+                self.assertEqual(len(arrows), 1)
+                arrow = arrows[0]
+                # Four continuous arcs and a solid arrowhead, independent of the badge.
+                geometry = [part.get("d") for part in arrow]
+                self.assertEqual(len(geometry), 5)
+                if master is None:
+                    master = geometry
+                self.assertEqual(geometry, master)
+                if path.parent == icons:
+                    colors = ["#3c82ee", "#28a368", "#f7b729", "#e54e41"]
+                else:
+                    theme, mode = path.parent.name.rsplit("-", 1)
+                    palette = themes.palette(theme, mode == "dark")
+                    colors = [palette[k] for k in ("blue", "green", "amber", "red")]
+                self.assertEqual([part.get("stroke") for part in arrow[:4]], colors)
+                self.assertEqual(arrow[4].get("fill"), colors[0])
+
     def test_invalid_settings_cannot_select_arbitrary_files(self):
         app = SimpleNamespace(win=None)
         themes.apply(app, "../../folder", False)

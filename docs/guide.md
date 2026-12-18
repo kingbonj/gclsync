@@ -8,10 +8,10 @@ Gclsync is a small GTK 3 cloud file companion for Debian Cinnamon. Select Google
 
 ### Debian package
 
-Download the `.deb` from [GitHub Releases](https://github.com/kingbonj/gclsync/releases/latest). Quit Gclsync, then open the package with your Debian package manager. For the first packaged version, run this command in the download directory if you prefer the terminal.
+Download the `.deb` from [GitHub Releases](https://github.com/kingbonj/gclsync/releases/latest). Quit Gclsync, then open the package with your Debian package manager. For version 0.3.1, you can also run this command in the download directory.
 
 ```sh
-sudo apt install ./gclsync_0.3.0_all.deb
+sudo apt install ./gclsync_0.3.1_all.deb
 ```
 
 Use the filename of the package you downloaded. Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
@@ -58,7 +58,7 @@ Settings persist the selected provider, public app key, Nextcloud URL and userna
 
 See the [panel menu](screenshots.md#the-panel-menu) and [theme previews](screenshots.md#services-and-appearance).
 
-Select **Gruvbox**, **Srcery** or **ChromeOS** in **Light** or **Dark**. Srcery Light is a paper-toned adaptation. Clicking a tile previews the main window, menus and tray icon. Save to keep it or Cancel to revert. A minus badge means disconnected, a tick means ready, a circular arrow indicates work, pause means waiting or disconnecting, and an exclamation indicates attention is needed.
+Select **Gruvbox**, **Srcery** or **ChromeOS** in **Light** or **Dark**. Srcery Light is a paper-toned adaptation. Clicking a tile previews the main window, menus and tray icon. Save to keep it or Cancel to revert. The four-colour circular arrow inside the cloud is the Gclsync logo. The smaller badge at the lower right shows the status. A minus means disconnected, a tick means ready, a small arrow means working, pause means waiting or disconnecting, and an exclamation mark means a task needs attention.
 
 The five panel icons use a 24-unit SVG grid with a separate layout for the status badge. Cinnamon renders the vector at the requested panel size. GTK scales the header and settings icons for the current monitor.
 
