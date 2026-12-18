@@ -6,6 +6,20 @@ Gclsync is a small GTK 3 cloud file companion for Debian Cinnamon. Select Google
 
 ## Install or upgrade
 
+### Debian package
+
+Download the `.deb` from [GitHub Releases](https://github.com/kingbonj/gclsync/releases/latest). Quit Gclsync, then open the package with your Debian package manager. For the first packaged version, run this command in the download directory if you prefer the terminal.
+
+```sh
+sudo apt install ./gclsync_0.3.0_all.deb
+```
+
+Use the filename of the package you downloaded. Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
+
+**Moving from a per-user installation?** Quit the tray and run `sh uninstall.sh` in the source checkout as your normal user before installing the Debian package. This removes the old launcher and desktop entries while keeping your files, preferences and account index. Otherwise the per-user entries can hide a system update. If you still have gsync or ClySync, use the per-user migration below first, then uninstall that per-user copy.
+
+### Per-user installation from source
+
 Quit gsync, ClySync or Gclsync first. Close any offline files you are editing. Install the [Debian dependencies](../README.md#install) first. Run these commands in your checkout or extracted source directory as the regular desktop user.
 
 ```sh
@@ -18,9 +32,17 @@ When upgrading from Volmar gsync 0.2.0 or ClySync 0.2.1, install Gclsync **befor
 
 The read-only check looks for the older Volmar rclone service, reconnect timer and existing rclone mounts. Those can run independently of Gclsync. Check for pending uploads in the older client before retiring its service or timer. Do not force an unmount or delete its cache. The installer leaves existing cloud services, bookmarks, credentials, uploads and Nemo settings alone.
 
-The runtime uses Debian’s Python 3, PyGObject, GTK 3, GLib/GIO, XApp, requests and urllib3. Install packages through Debian if missing. The package names are `python3`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-xapp-1.0`, `python3-requests`, `python3-urllib3`, `nemo`, `shared-mime-info` and `desktop-file-utils`. For Google sign-in use `gnome-online-accounts` and a settings frontend such as `gnome-online-accounts-gtk`. Cinnamon's XApp Status Applet displays the panel icon. No separate cloud SDK, web engine, FUSE driver or scheduled job is required.
+The runtime uses Debian’s Python 3, PyGObject, GTK 3, GLib/GIO, XApp, requests and urllib3. Install packages through Debian if missing. The package names are `python3`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-xapp-1.0`, `python3-requests`, `python3-urllib3`, `python3-xlib`, `ca-certificates`, `librsvg2-common`, `nemo`, `shared-mime-info` and `desktop-file-utils`. For Google sign-in use `gnome-online-accounts` and a settings frontend such as `gnome-online-accounts-gtk`. Cinnamon's XApp Status Applet displays the panel icon. No separate cloud SDK, web engine, FUSE driver or scheduled job is required.
 
 The installer puts the program in `~/.local/lib/volmar-gclsync`, the launcher in `~/.local/bin` and desktop entries under the user's XDG directories. It registers two link formats, a menu entry and the disconnected tray autostart entry. It will refuse to overwrite unfamiliar or locally modified files. Upgrade by rerunning the installer. To uninstall, quit and run `sh uninstall.sh`. Settings, offline files and recovered work are preserved.
+
+## Check for updates
+
+Right-click the Cinnamon panel icon or open the account menu and choose **Check for updates…**. Gclsync contacts the public [kingbonj/gclsync releases page](https://github.com/kingbonj/gclsync/releases) through the GitHub API. This works while disconnected from cloud storage. There is no scheduled check or startup request.
+
+If a newer stable version is available, review the version, filename and size. Select **Download .deb**, then choose a local folder. The footer shows progress and lets you cancel. Gclsync checks the size, SHA-256 digest supplied by GitHub and Debian package header before saving the file. Choose another folder if a file with that name already exists. A failed or cancelled download can be retried from the beginning.
+
+After verification, choose **Open folder** to find the package. Quit Gclsync before installing it. The app never runs the package or asks for an administrator password. The digest verifies consistency with GitHub’s release metadata. It is not an independent signature from the maintainer.
 
 ## Choose a service
 
@@ -47,6 +69,18 @@ Left-click the tray to open Gclsync. The context menu enables or disables the se
 **Open in Nemo** presents a local, read-only page of temporary references. Double-click a folder link to request its children. A file link offers the available viewing, download and offline actions. References contain random identifiers and expire on disconnect. Copying one copies only the link. Use **Save a copy** for a standalone file.
 
 Use **New** and the item menu to upload, create folders, rename, copy or move. For moves, select **Move to**, open the destination and choose **New → Move here**. Google supports shared drives, sharing, native editor documents, stars and trash. Other providers display only supported controls. Dropbox deletion is explicitly confirmed and is subject to Dropbox retention.
+
+## Drag and drop
+
+**Upload from the desktop or Nemo.** Connect, open a cloud folder in Gclsync and drag one or more local files into the list. Drop on a folder row to target that subfolder. The banner shows the destination. Review the account, folder and files, then choose **Upload**. Cancelling the prompt sends no files. A drop copies files and leaves the originals where they were.
+
+**Download to the desktop or Nemo.** On Cinnamon X11, drag a downloadable file from Gclsync onto the desktop background or an open local folder in Nemo. Follow the transfer in Gclsync. The destination file appears when the transfer completes. The cloud copy stays in place. To choose another name, use **Save a copy…**.
+
+- Upload up to 500 ordinary local files per drop. Folder trees, symbolic links, web addresses and temporary cloud links are excluded.
+- Drag out one cloud file at a time. Supported Google editor documents use their export format. Open a shortcut’s target before downloading it.
+- Direct save requires an X11 file manager that supports X Direct Save. Use a visible local destination without symlinks. Gclsync refuses to overwrite existing files. Use **Save a copy…** on other desktops.
+- A drag makes a separate copy. Use **Available offline** if you want Gclsync to track subsequent edits.
+- The temporary Nemo view contains references. Start cloud downloads from Gclsync itself.
 
 ## Offline files and recovery
 

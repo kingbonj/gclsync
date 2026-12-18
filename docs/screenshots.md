@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Testing](testing.md)
 
-These captures show Gclsync 0.2.2 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
+These captures show Gclsync 0.3.0 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
 
 ## From login to the first file
 
@@ -16,9 +16,17 @@ The availability column distinguishes remote items from copies you can open offl
 
 ## The panel menu
 
-Right-click the icon to disable the connection, open Nemo, sync offline changes or quit. The menu changes while a task is active.
+Right-click the icon to disable the connection, open Nemo, sync offline changes, check GitHub for updates or quit. The menu changes while a task is active.
 
 [![Connected Cinnamon tray menu with Disable Drive, Browse My Drive in Nemo and Sync now](screenshots/tray.png)](screenshots/tray.png)
+
+## Drag and drop
+
+Here the highlighted folder and bottom banner confirm that **Camera uploads** will receive the file. A confirmation dialog follows the drop. To download a file, drag it from Gclsync to an ordinary Nemo folder or to the Cinnamon desktop on X11.
+
+[![A file being dragged onto Camera uploads with the destination banner visible](screenshots/drag-upload.png)](screenshots/drag-upload.png)
+
+[Drag-and-drop instructions and limits](guide.md#drag-and-drop)
 
 ## Browsing with Nemo
 

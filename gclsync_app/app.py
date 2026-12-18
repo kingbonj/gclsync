@@ -86,7 +86,7 @@ class Gclsync(Gtk.Application, Actions):
         Settings(self).run_settings()
 
     def _remember_retry(self, title, callback, kind):
-        if not self.connected or self.stopping:
+        if (not self.connected and kind != "update") or self.stopping:
             return
         if kind == "sync":
             self.retries = [r for r in self.retries if r[3] != "sync"]
@@ -94,7 +94,7 @@ class Gclsync(Gtk.Application, Actions):
         del self.retries[8:]
 
     def retry_transfer(self):
-        if self.busy or not self.connected or not self.retries:
+        if self.busy or self._modal or not self.retries:
             return
         pending = self.retries[0]
         if len(self.retries) > 1:
@@ -280,11 +280,12 @@ class Gclsync(Gtk.Application, Actions):
         entries.append(("Offline files", None if self.busy else lambda: self.goto("offline")))
         if self.busy and not self.stopping:
             entries.append(("Cancel task", self.cancel_task))
-        if self.retries and self.connected:
+        if self.retries:
             entries.append(("Retry transfer…", None if self.busy else self.retry_transfer))
         entries += [
             None,
             ("Settings…", None if self.busy else self.settings),
+            ("Check for updates…", None if self.busy else self.check_updates),
             ("Quit Gclsync", self.shutdown),
         ]
         self.tray_menu = menu(entries)
@@ -351,7 +352,7 @@ class Gclsync(Gtk.Application, Actions):
             except Exception as exc:
                 error = exc
             finally:
-                if self.client.api is not None:
+                if retry != "update" and self.client.api is not None:
                     try:
                         self.client.api.release_connections()
                     except Exception as exc:
@@ -387,7 +388,7 @@ class Gclsync(Gtk.Application, Actions):
             if self.connecting:
                 self.disable()
                 return False
-            if self.connected:
+            if self.connected and retry != "update":
                 self.inspect_after_cancel()
                 return False
         elif exc:
@@ -403,7 +404,7 @@ class Gclsync(Gtk.Application, Actions):
                 else f"Could not finish this request ({name})."
             )
             self.message((title + " failed · " if retry else "") + reason)
-            if self.connected and (not quiet or retry):
+            if self.connected and retry != "update" and (not quiet or retry):
                 self.inspect_after_cancel()
                 return False
         else:
@@ -440,6 +441,7 @@ class Gclsync(Gtk.Application, Actions):
         if self.invalid_settings:
             self.settings()
             return
+        self.retries.clear()
         self.generation += 1
         if self.options.provider != "google":
             self.enable_remote()

@@ -147,8 +147,92 @@ class Actions:
             )
         if self.recovery and self.recovery.is_dir():
             rows.append(("Recovered files", lambda: self._folder(self.recovery)))
-        rows += [None, ("About Gclsync", self.about), ("Quit Gclsync", self.shutdown)]
+        rows += [
+            None,
+            ("Check for updates…", self.check_updates),
+            ("About Gclsync", self.about),
+            ("Quit Gclsync", self.shutdown),
+        ]
         return rows
+
+    def check_updates(self):
+        """Explicit only. This works even before a cloud account is configured."""
+        if self.busy or self._modal or self.stopping or self.exiting:
+            return
+        from . import __version__, updates
+
+        self.present_window()
+        self.retries = [r for r in self.retries if r[3] != "update"]
+
+        def checked(release):
+            if release is None:
+                self.status = "No newer stable package available"
+                self.log(self.status)
+                self._dialog(
+                    "Gclsync " + __version__,
+                    self.status + " on GitHub Releases.",
+                    accept="Close",
+                    cancel=False,
+                )
+                return
+            from .client import bytes_text
+
+            if self._dialog(
+                "Gclsync " + release.version + " is available",
+                f"Installed version  {__version__}\nGitHub Releases · kingbonj/gclsync\n\n"
+                + release.filename
+                + " · "
+                + bytes_text(release.size)
+                + "\n\nChoose a folder to save the verified package. You decide when to install it.",
+                accept="Download .deb",
+            ):
+                self.choose_update_folder(release)
+
+        self.submit(
+            "Checking GitHub Releases", lambda: updates.check(self.cancel), checked, retry="update"
+        )
+
+    def choose_update_folder(self, release):
+        from . import updates
+
+        chooser = Gtk.FileChooserNative.new(
+            "Save " + release.filename,
+            self.win,
+            Gtk.FileChooserAction.SELECT_FOLDER,
+            "Download",
+            "Cancel",
+        )
+        chooser.set_local_only(True)
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+        if folder:
+            chooser.set_current_folder(folder)
+        try:
+            if self._run_modal(chooser) != Gtk.ResponseType.ACCEPT:
+                return
+            selected = chooser.get_filename()
+            if not selected:
+                return
+            dest = Path(selected) / release.filename
+        finally:
+            chooser.destroy()
+
+        def finished(path):
+            self.status = "Verified " + path.name
+            self.log(self.status)
+            if self._dialog(
+                "Download verified",
+                f"{path}\n\nThe package matches GitHub’s SHA-256 checksum. "
+                "Quit Gclsync before installing it with your Debian package manager.",
+                accept="Open folder",
+            ):
+                self._folder(path.parent)
+
+        self.submit(
+            "Downloading " + release.filename,
+            lambda: updates.download(release, dest, self._progress, self.cancel),
+            finished,
+            retry="update",
+        )
 
     def about(self):
         from . import __version__
@@ -351,10 +435,22 @@ class Actions:
             paths = [Path(p) for p in chooser.get_filenames()]
         finally:
             chooser.destroy()
-        if paths and self.connected:
-            completed = set()
-            title = "Upload " + paths[0].name + (f" and {len(paths) - 1} more" if len(paths) > 1 else "")
-            self.change(title, lambda: self.client.upload(paths, parent, completed), retry="upload")
+        self.upload_paths(paths, parent)
+
+    def upload_paths(self, paths, parent, *, dropped=False):
+        if not paths or not self.connected or self.busy:
+            return
+        completed = set()
+        title = "Upload " + paths[0].name + (f" and {len(paths) - 1} more" if len(paths) > 1 else "")
+
+        def work():
+            if dropped:
+                from .drops import validate_files
+
+                validate_files([p for i, p in enumerate(paths, 1) if i not in completed])
+            return self.client.upload(paths, parent, completed)
+
+        self.change(title, work, retry="upload")
 
     def save(self, f):
         from .drive import export_name
@@ -380,12 +476,21 @@ class Actions:
         finally:
             chooser.destroy()
         if self.connected:
-            self.submit(
-                "Downloading " + name,
-                lambda: self.client.save_copy(f, dest, replace=before or False),
-                lambda path: self.log("Saved " + path.name),
-                retry="download",
-            )
+            self.download_copy(f, dest, replace=before or False)
+
+    def download_copy(self, f, dest, *, replace=False, dropped=False):
+        def work():
+            if dropped and any(p.is_symlink() for p in dest.parents):
+                from .client import UserError
+
+                raise UserError("Choose a local folder without symbolic links.")
+            return self.client.save_copy(f, dest, replace=replace)
+
+        def saved(path):
+            self.status = "Saved " + path.name
+            self.log(self.status)
+
+        self.submit("Downloading " + dest.name, work, saved, retry="download")
 
     @staticmethod
     def _downloadable(f):

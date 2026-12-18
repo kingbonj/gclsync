@@ -17,11 +17,12 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 
 ![Gclsync showing My Drive, seven online-only items and an offline copy of Release notes](docs/screenshots/drive.png)
 
-*Gclsync 0.2.2 in ChromeOS Dark with a simulated Drive account.*
+*Gclsync 0.3.0 in ChromeOS Dark with a simulated Drive account.*
 
 ## How it works
 
 - **Connect manually.** Right-click the panel icon to enable or disable a service. Google Drive uses your existing GNOME Online Accounts login.
+- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop local files into the cloud list or onto a folder. Drag a cloud file out to Nemo or the Cinnamon desktop on X11. Both actions preserve the original.
 - **Browse in Nemo.** Open a temporary local folder of links. Double-click a folder to load its contents. Gclsync installs no Nemo extension and creates no cloud mount.
 - **Choose offline copies.** Use **Available offline** on a file or folder. While connected, Gclsync watches the chosen copies for edits. Use **Sync now** or reconnect to check for remote changes.
 - **Control transfers.** See progress, cancel a stalled task, review failures in **Activity** and retry. Resume support depends on the provider and transfer type.
@@ -31,21 +32,28 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 
 ## Install
 
-Gclsync was developed for Debian Cinnamon on Volmar. It uses GTK 3, XApp and the system Python. Enable Cinnamon’s **XApp Status Applet** to see the panel icon.
+**[Download the latest Debian package](https://github.com/kingbonj/gclsync/releases/latest)** · [Installation and upgrades](docs/guide.md#install-or-upgrade)
 
-Install the desktop dependencies on Debian with an administrator account.
+Gclsync targets Debian Cinnamon on Volmar. Enable Cinnamon’s **XApp Status Applet** for the panel icon. If you previously installed Gclsync with `sh install.sh`, [remove the per-user launcher first](docs/guide.md#install-or-upgrade) to avoid shadowing the package. Settings and offline files stay in place.
+
+For version 0.3.0, open the downloaded package with your package manager or run this in the download directory.
 
 ```sh
-sudo apt install git python3 python3-gi python3-requests python3-urllib3 \
-  gir1.2-gtk-3.0 gir1.2-xapp-1.0 librsvg2-common nemo \
-  shared-mime-info desktop-file-utils libglib2.0-bin
+sudo apt install ./gclsync_0.3.0_all.deb
 ```
 
-For Google Drive, also install `gnome-online-accounts` and add your Google account in **Online Accounts**. See [service setup](docs/guide.md#choose-a-service) for sign-in options.
+Start **Gclsync** from the applications menu as your regular desktop user. Open **Settings**, select a service and choose **Connect** when ready. For Google Drive, add your Google login in **Online Accounts**. See [service setup](docs/guide.md#choose-a-service) for details.
 
-Run the following as your regular desktop user. The check looks for an older Volmar Drive service or mount. It makes no changes.
+Right-click the panel icon and select **Check for updates…** to look for newer stable builds. Choose where to save the `.deb`. Gclsync checks its size and SHA-256 digest against GitHub’s metadata. You control installation. [How updates work](docs/guide.md#check-for-updates)
+
+### Install from source instead
+
+Use the following commands for a per-user installation. The read-only check looks for an older Drive service or mount.
 
 ```sh
+sudo apt install git python3 python3-gi python3-requests python3-urllib3 python3-xlib \
+  gir1.2-gtk-3.0 gir1.2-xapp-1.0 librsvg2-common nemo ca-certificates \
+  shared-mime-info desktop-file-utils libglib2.0-bin
 git clone https://github.com/kingbonj/gclsync.git
 cd gclsync
 /usr/bin/python3 -B -m gclsync_app --check
@@ -53,9 +61,7 @@ sh install.sh
 ~/.local/bin/gclsync
 ```
 
-Open **Settings**, select one provider and save. Choose **Connect** when you are ready. Closing the window leaves the panel icon running. Choose **Quit Gclsync** to exit.
-
-Already using gsync or ClySync? [Read the upgrade instructions](docs/guide.md#install-or-upgrade) before removing the old version. To uninstall Gclsync, quit it and run `sh uninstall.sh` from this checkout. Offline files and settings remain on disk.
+For Google Drive, also install `gnome-online-accounts` and an Online Accounts settings app. Quit the per-user installation and run `sh uninstall.sh` from the checkout to remove it.
 
 ## Before using important files
 

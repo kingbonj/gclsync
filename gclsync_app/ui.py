@@ -6,7 +6,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, Pango
-from . import themes
+from . import themes, drops
 from .client import FOLDER, SHORTCUT, bytes_text
 
 VIEWS = {
@@ -293,7 +293,17 @@ class Window(Gtk.ApplicationWindow):
             l = add(self.headers, label(text))
             l.set_size_request(width, -1)
             self.header_labels.append(l)
-        self.listpane = add(pane, Gtk.Stack(), True)
+        overlay = add(pane, Gtk.Overlay(), True)
+        self.listpane = Gtk.Stack()
+        overlay.add(self.listpane)
+        self.drop_hint = label("", "drop-hint", True, align=0.5)
+        self.drop_hint.set_valign(Gtk.Align.END)
+        self.drop_hint.set_margin_bottom(14)
+        self.drop_hint.set_margin_start(20)
+        self.drop_hint.set_margin_end(20)
+        self.drop_hint.set_no_show_all(True)
+        overlay.add_overlay(self.drop_hint)
+        overlay.set_overlay_pass_through(self.drop_hint, True)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.listpane.add_named(scroll, "list")
@@ -313,6 +323,7 @@ class Window(Gtk.ApplicationWindow):
         self.empty_info.set_justify(Gtk.Justification.CENTER)
         self.listpane.add_named(empty, "empty")
         self.pages.add_named(pane, "files")
+        drops.enable_uploads(self)
         self.limit = 120
 
     def _toggle(self, *_):
@@ -360,8 +371,12 @@ class Window(Gtk.ApplicationWindow):
         row = Gtk.ListBoxRow()
         row.item = f
         row.connect("button-press-event", self._context)
+        # GtkListBoxRow has no input window of its own. Give GTK a real drag source.
+        source = Gtk.EventBox()
+        row.add(source)
         line = box(gap=14)
-        row.add(line)
+        source.add(line)
+        drops.enable_download(self, source, f)
         line.set_margin_start(14)
         line.set_margin_end(14)
         line.set_margin_top(8)
@@ -488,7 +503,7 @@ class Window(Gtk.ApplicationWindow):
             self.rows.show_all()
             self.listpane.set_visible_child_name("list")
         else:
-            title, detail = ("Nothing here yet", "This folder is empty.")
+            title, detail = ("Nothing here yet", "Drop files here or use New to upload.")
             if off:
                 title, detail = (
                     "No offline files",
@@ -514,17 +529,17 @@ class Window(Gtk.ApplicationWindow):
         self._changing = True
         self.power.set_active(a.connected or a.connecting)
         self._changing = False
-        self.power.set_sensitive(not a.stopping)
+        self.power.set_sensitive(not a.stopping and (a.connected or a.connecting or not a.busy))
         self.start.set_sensitive(not a.busy)
         self.settings_button.set_sensitive(not a.busy)
-        self.retry.set_visible(bool(a.retries) and a.connected and not a.busy)
+        self.retry.set_visible(bool(a.retries) and not a.busy)
         if a.retries:
             self.retry.set_tooltip_text(
                 "Retry · "
                 + a.retries[0][1]
                 + (
                     " (resumes if the saved version still matches)"
-                    if getattr(a.client.api, "can_resume", False)
+                    if a.retries[0][3] != "update" and getattr(a.client.api, "can_resume", False)
                     else ""
                 )
             )
