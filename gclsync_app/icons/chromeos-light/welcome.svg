@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="324" height="138" viewBox="0 0 324 138">
+ <defs><linearGradient id="paper" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#d3e3fd"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#0b57d0" stop-opacity=".16"/><stop offset="1" stop-color="#0b57d0" stop-opacity="0"/></radialGradient></defs>
+ <ellipse cx="162" cy="67" rx="140" ry="69" fill="url(#glow)"/>
+ <g fill="none" stroke="#4a5669" stroke-width="1.6" stroke-dasharray="3 5" stroke-linecap="round">
+  <path d="M56 48C87 13 111 70 142 61M62 106q60 14 71-23M192 73C225 28 268 20 273 44M190 89q31 37 66 14"/>
+ </g>
+ <g transform="translate(32 19) rotate(-12 18 20)"><rect width="37" height="44" rx="6" fill="#1b5eaf"/><path d="M8 12h20M8 20h20M8 28h12" stroke="#ffffff" stroke-width="3"/></g>
+ <g transform="translate(51 89) rotate(8 15 14)"><rect width="33" height="29" rx="6" fill="#11693c"/><path d="M8 7h17v15H8zM8 14h17M16 7v15" fill="none" stroke="#ffffff" stroke-width="2"/></g>
+ <g transform="translate(253 24) rotate(10 17 17)"><rect width="40" height="35" rx="6" fill="#8a4800"/><circle cx="28" cy="10" r="4" fill="#ffffff"/><path d="m5 28 10-14 7 8 4-4 9 10Z" fill="#ffffff"/></g>
+ <g transform="translate(237 92) rotate(-9)"><rect width="36" height="30" rx="6" fill="#b3261e"/><path d="m14 8 11 7-11 7z" fill="#ffffff"/></g>
+ <path d="M20 84h8m-4-4v8M222 15h9m-4.5-4.5v9M295 78h8m-4-4v8" stroke="#0b57d0" stroke-width="2" stroke-linecap="round"/>
+ <circle cx="98" cy="25" r="2.5" fill="#0b57d0"/><circle cx="212" cy="116" r="2.5" fill="#11693c"/>
+ <g transform="translate(98 9)"><path d="M30 100C15 100 5 90 5 76c0-12 7-22 19-25C27 30 42 17 63 17c18 0 32 10 38 27 13 2 22 13 22 28 0 16-12 28-27 28z" fill="url(#paper)" stroke="#0b57d0" stroke-width="2.5"/>
+ <g fill="none" stroke-width="11.4">
+ <path stroke="#b3261e" d="M40.2 49A26 26 0 0 1 82.4 42.6"/>
+ <path stroke="#8a4800" d="M40.4 48.5A26 26 0 0 0 40.4 73.5"/>
+ <path stroke="#11693c" d="M40.2 73A26 26 0 0 0 81.5 80.2"/>
+ <path stroke="#1b5eaf" d="M81 80.6C88 75 90 68 90 61H63"/>
+ </g></g>
+</svg>

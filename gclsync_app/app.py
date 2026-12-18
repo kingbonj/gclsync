@@ -1,0 +1,785 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Desktop coordinator. No worker, monitor, timeout or Drive requests at login."""
+
+from collections import deque
+from datetime import datetime
+import os
+from pathlib import Path
+import sys
+import stat
+import signal
+import threading
+import time
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gio, GLib
+from .client import Client, UserError
+from .ui import Window, VIEWS, menu
+from . import preferences, themes
+from .actions import Actions
+
+
+class Gclsync(Gtk.Application, Actions):
+    def __init__(self, tray_only=False, client_factory=Client):
+        super().__init__(application_id="org.volmar.gclsync", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.tray_only = tray_only
+        self.win = self.tray = None
+        self.connected = self.connecting = self.stopping = self.exiting = self.busy = False
+        self.cancel = threading.Event()
+        self.client = client_factory(self._progress, self.cancel)
+        self.profile = None
+        self.quota = {}
+        self.profiles = []
+        self.events = deque(maxlen=150)
+        self.error = ""
+        self.status = "Disconnected · No cloud connection"
+        self.done = self.total = self.serial = 0
+        self.view = "home"
+        self.title = "My Drive"
+        self.parent_id = "root"
+        self.drive_id = None
+        self.query = ""
+        self.items = []
+        self.history = []
+        self.pins = {}
+        self.folder = self.recovery = None
+        self._monitors = {}
+        self._identities = {}
+        self._changes = set()
+        self._timeout = 0
+        self.generation = 0
+        self._modal = 0
+        self.legacy_warning = False
+        self._tray_key = None
+        self._last_progress = 0
+        self._stall_source = 0
+        self.waiting = False
+        self.retries = []
+        self.invalid_settings = False
+        try:
+            self.options = preferences.load()
+        except UserError as exc:
+            self.options = preferences.Options()
+            self.invalid_settings = True
+            self.error = str(exc)
+        self.theme, self.dark = self.options.theme, self.options.dark
+
+    @property
+    def root_title(self):
+        return "My Drive" if self.options.provider == "google" else self.options.label
+
+    def supports(self, feature):
+        if self.options.provider == "google":
+            return True
+        if self.client.api is not None:
+            return feature in getattr(self.client.api, "features", ())
+        return feature in {"folder", "search"} or (
+            self.options.provider == "nextcloud" and feature == "starred"
+        )
+
+    def settings(self):
+        if self.busy or self._modal:
+            return
+        from .settings import Settings
+
+        Settings(self).run_settings()
+
+    def _remember_retry(self, title, callback, kind):
+        if not self.connected or self.stopping:
+            return
+        if kind == "sync":
+            self.retries = [r for r in self.retries if r[3] != "sync"]
+        self.retries.insert(0, (self.generation, title, callback, kind))
+        del self.retries[8:]
+
+    def retry_transfer(self):
+        if self.busy or not self.connected or not self.retries:
+            return
+        pending = self.retries[0]
+        if len(self.retries) > 1:
+            self.present_window()
+            pending = self.choice(
+                "Which transfer should Gclsync retry?", [(row[1], row) for row in self.retries]
+            )
+        if pending is None or pending[0] != self.generation or pending not in self.retries:
+            return
+        if pending[3] == "upload":
+            self.present_window()
+            if not self._dialog(
+                "Retry the unfinished uploads?",
+                "Completed files are skipped. If the server received the final bytes without sending a reply, check the destination first to avoid a duplicate.",
+                accept="Retry",
+            ):
+                return
+        if pending[0] != self.generation or self.busy:
+            return
+        self.retries.remove(pending)
+        self.log("Retry · " + pending[1])
+        pending[2]()
+
+    def _watch_stall(self):
+        self._stall_source = 0
+        if not self.busy or self.stopping or self.cancel.is_set():
+            return False
+        elapsed = time.monotonic() - self._last_activity
+        if elapsed < 12:
+            self._stall_source = GLib.timeout_add(
+                max(100, int(1000 * (12 - elapsed))), self._watch_stall
+            )
+        else:
+            self.waiting = True
+            self.status = "No recent progress · You can cancel and retry"
+            self.update()
+        return False
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()
+        self._signal_handlers = [
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, self._on_terminate)
+            for signum in (signal.SIGTERM, signal.SIGINT)
+        ]
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", lambda *_: self.shutdown())
+        self.add_action(quit_action)
+        try:
+            gi.require_version("XApp", "1.0")
+            from gi.repository import XApp
+
+            self.tray = XApp.StatusIcon()
+            self.tray.set_name("Gclsync")
+            self.tray.connect("activate", lambda *_: self.present_window())
+            self.use_xapp = True
+        except (ImportError, ValueError, AttributeError):
+            self.tray = Gtk.StatusIcon()
+            self.tray.connect("activate", lambda *_: self.present_window())
+            self.tray.connect(
+                "popup-menu",
+                lambda icon, button, ts: self.tray_menu.popup(
+                    None, None, Gtk.StatusIcon.position_menu, icon, button, ts
+                ),
+            )
+            self.use_xapp = False
+        self.update()
+        self.tray.set_visible(True)
+
+    def _on_terminate(self):
+        self.shutdown()
+        return True
+
+    def do_shutdown(self):
+        for source in self._signal_handlers:
+            GLib.source_remove(source)
+        Gtk.Application.do_shutdown(self)
+
+    def do_activate(self):
+        if self.tray_only:
+            self.tray_only = False
+            return
+        self.present_window()
+
+    def do_open(self, files, n_files, hint):
+        self.tray_only = False
+        if not self.connected or not self.client.explorer:
+            self.present_window()
+            self.message(
+                "This file reference is not active. Connect and reopen the folder from Gclsync."
+            )
+            return
+        if self.busy or self._modal or len(files) != 1:
+            self.present_window()
+            self.message("Open one file reference at a time after the current task finishes.")
+            return
+        path = files[0].get_path()
+        try:
+            item = self.client.explorer.resolve(Path(path)) if path else None
+        except (OSError, ValueError, RuntimeError):
+            item = None
+        if not item:
+            self.present_window()
+            self.message("This reference is no longer valid. Reopen the folder from Gclsync.")
+            return
+        self.from_nemo(item)
+
+    def present_window(self):
+        if not self.win:
+            self.win = Window(self)
+        self.win.present()
+
+    @property
+    def state_text(self):
+        if self.stopping:
+            return "Disconnecting"
+        if self.connecting:
+            return "Connecting"
+        if self.busy:
+            return "Waiting" if self.waiting else "Working"
+        if self.error:
+            return "Needs attention"
+        return "Connected" if self.connected else "Disconnected"
+
+    def update(self):
+        if self.win:
+            self.win.set_state()
+        if not self.tray:
+            return
+        state = (
+            "waiting"
+            if self.stopping or self.waiting
+            else "busy"
+            if self.busy
+            else "error"
+            if self.error
+            else "ready"
+            if self.connected
+            else "off"
+        )
+        pct = f" · {min(100, 100 * self.done / self.total):.0f}%" if self.total else ""
+        self.tray.set_tooltip_text(
+            "Gclsync · " + self.state_text + "\n" + (self.error or self.status)[:135] + pct
+        )
+        key = (
+            state,
+            self.connected,
+            self.connecting,
+            self.stopping,
+            self.busy,
+            self.theme,
+            self.dark,
+            self.options.provider,
+            len(self.retries),
+        )
+        if self._tray_key == key:
+            return
+        self._tray_key = key
+        icon_path = str(themes.tray_icon(self.theme, self.dark, state))
+        if self.use_xapp:
+            self.tray.set_icon_name(icon_path)
+        else:
+            self.tray.set_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(icon_path)))
+        service = "Drive" if self.options.provider == "google" else self.options.label
+        entries = [
+            ("Open Gclsync", self.present_window),
+            None,
+            (
+                "Disable " + service if self.connected or self.connecting else "Enable " + service,
+                None
+                if self.stopping or (self.busy and not (self.connecting or self.connected))
+                else self.toggle,
+            ),
+        ]
+        if self.connected:
+            entries += [
+                (
+                    "Browse " + self.root_title + " in Nemo",
+                    None if self.busy else lambda: self.open_nemo(root=True),
+                ),
+                ("Sync now", None if self.busy else self.refresh),
+            ]
+        entries.append(("Offline files", None if self.busy else lambda: self.goto("offline")))
+        if self.busy and not self.stopping:
+            entries.append(("Cancel task", self.cancel_task))
+        if self.retries and self.connected:
+            entries.append(("Retry transfer…", None if self.busy else self.retry_transfer))
+        entries += [
+            None,
+            ("Settings…", None if self.busy else self.settings),
+            ("Quit Gclsync", self.shutdown),
+        ]
+        self.tray_menu = menu(entries)
+        if self.use_xapp:
+            self.tray.set_secondary_menu(self.tray_menu)
+
+    def render(self):
+        if self.win:
+            self.win.render()
+        self.update()
+
+    def log(self, text, error=False):
+        self.events.appendleft(
+            (datetime.now().strftime("%H:%M:%S"), "error" if error else "ok", str(text))
+        )
+
+    def message(self, text):
+        self.error = text
+        if text:
+            self.log(text, True)
+        self.update()
+
+    def _progress(self, msg, done=0, total=0):
+        now = time.monotonic()
+        if now - self._last_progress < 0.14 and done != total:
+            return
+        if now - self._last_progress < 0.14 and not total:
+            return
+        self._last_progress = now
+        GLib.idle_add(self._tick, self.serial, str(msg), int(done or 0), int(total or 0))
+
+    def _tick(self, serial, msg, done, total):
+        if self.busy and self.serial == serial and not self.stopping and not self.cancel.is_set():
+            self._last_activity = time.monotonic()
+            if self.waiting:
+                self.waiting = False
+                self._stall_source = GLib.timeout_add_seconds(12, self._watch_stall)
+            self.status = msg
+            self.done, self.total = done, total
+            self.update()
+        return False
+
+    def submit(self, title, job, then=None, *, quiet=False, cleanup=False, retry=None):
+        if (self._modal and not cleanup) or self.busy or (self.stopping and not cleanup):
+            return
+        self.busy = True
+        self.serial += 1
+        self._last_activity = time.monotonic()
+        if retry:
+            self._stall_source = GLib.timeout_add_seconds(12, self._watch_stall)
+        self.cancel.clear()
+        self._last_progress = 0
+        self.status = title
+        if not quiet:
+            self.error = ""
+        self.total = self.done = 0
+        self.update()
+
+        def work():
+            result = None
+            error = None
+            try:
+                result = job()
+            except Exception as exc:
+                error = exc
+            finally:
+                if self.client.api is not None:
+                    try:
+                        self.client.api.release_connections()
+                    except Exception as exc:
+                        if error is None:
+                            error = exc
+            GLib.idle_add(self._finish, title, result, error, then, quiet, cleanup, job, retry)
+
+        threading.Thread(target=work, name="gclsync-task", daemon=True).start()
+
+    def _finish(self, title, result, exc, then, quiet, cleanup, job, retry):
+        if self._stall_source:
+            GLib.source_remove(self._stall_source)
+        self._stall_source = 0
+        self.waiting = False
+        self.busy = False
+        self.total = self.done = 0
+        if cleanup:
+            self._offline_state(result, exc)
+            return False
+        if self.stopping:
+            self._release()
+            return False
+        if retry and (exc or self.cancel.is_set()):
+            callback = (
+                self.refresh
+                if retry == "sync"
+                else lambda: self.submit(title, job, then, quiet=False, retry=retry)
+            )
+            self._remember_retry(title, callback, retry)
+        if self.cancel.is_set() or (exc and type(exc).__name__ == "Cancelled"):
+            self.log("Cancelled · " + title)
+            self.status = "Transfer cancelled · Retry available" if retry else "Task cancelled"
+            if self.connecting:
+                self.disable()
+                return False
+            if self.connected:
+                self.inspect_after_cancel()
+                return False
+        elif exc:
+            self.connecting = False
+            name = type(exc).__name__
+            self.status = "Task stopped · " + title
+            safe = type(exc).__module__.startswith("gclsync_app.") or isinstance(exc, UserError)
+            reason = (
+                str(exc)
+                if safe
+                else "Local operation failed. Check file permissions and free space."
+                if isinstance(exc, OSError)
+                else f"Could not finish this request ({name})."
+            )
+            self.message((title + " failed · " if retry else "") + reason)
+            if self.connected and (not quiet or retry):
+                self.inspect_after_cancel()
+                return False
+        else:
+            self.status = "Ready" if self.connected else "Disconnected"
+            if then:
+                try:
+                    then(result)
+                except Exception as err:
+                    self.message("Could not display the result (" + type(err).__name__ + ").")
+        if not self.busy:
+            self.update()
+            self._plan()
+        return False
+
+    def inspect_after_cancel(self):
+        prev = self.status
+
+        def inspected(local):
+            self.set_local(local)
+            self.status = prev
+            self.render()
+
+        self.submit("Checking local files", lambda: self.client.local(), inspected, quiet=True)
+
+    def toggle(self):
+        if self.connected or self.connecting:
+            self.disable()
+        else:
+            self.enable()
+
+    def enable(self):
+        if self.busy or self._modal or self.connected or self.connecting:
+            return
+        if self.invalid_settings:
+            self.settings()
+            return
+        self.generation += 1
+        if self.options.provider != "google":
+            self.enable_remote()
+            return
+        self.connecting = True
+
+        def choose(accounts):
+            if len(accounts) == 1:
+                self._connect(accounts[0])
+            else:
+                self.present_window()
+                account = self.choice("Choose a Google account", [(a.identity, a) for a in accounts])
+                if account:
+                    self._connect(account)
+                else:
+                    self.connecting = False
+                    self.status = "Disconnected"
+
+        self.submit("Finding Google accounts", self.client.discover, choose)
+
+    def _connect(self, account):
+        self.connecting = True
+
+        def ready(payload):
+            self.profile, info, findings = payload
+            self.legacy_warning = any(
+                item.startswith(("google-drive-nemo", "An rclone")) for item in findings
+            )
+            for detail in findings:
+                self.log(detail, self.legacy_warning)
+            self.pins = {}
+            self.folder = self.recovery = None
+            self.profiles = self.client.local_accounts()
+            self.quota = info.get("storageQuota", {})
+            self.connected = True
+            self.connecting = False
+            self.log(self.options.label + " connected")
+            if getattr(account, "files_enabled", False):
+                self.log(
+                    "GNOME Files is enabled for this account. It may publish a separate device. Gclsync does not need it."
+                )
+            self.history.clear()
+            self.view = "folder"
+            self.parent_id = "root"
+            self.drive_id = None
+            self.query = ""
+            self.title = self.root_title
+            self.items = []
+            self.refresh(initial=True)
+
+        def connect():
+            from .legacy import inspect
+
+            findings = inspect() if self.options.provider == "google" else []
+            if self.cancel.is_set():
+                return None
+            return (*self.client.connect(account), findings)
+
+        self.submit("Connecting to " + self.options.label, connect, ready)
+
+    def cancel_task(self):
+        if self.stopping:
+            return
+        self.cancel.set()
+        self.status = "Cancelling…"
+        self.update()
+
+    def disable(self):
+        if self.stopping:
+            return
+        self.generation += 1
+        self.stopping = True
+        self.cancel.set()
+        self.drop_monitors()
+        self.status = "Disconnecting safely…"
+        self.update()
+        if not self.busy:
+            self._release()
+
+    def _release(self):
+        self.submit("Disconnecting", self.client.disconnect, cleanup=True)
+
+    def _offline_state(self, leftovers, exc):
+        self.connecting = self.connected = self.stopping = False
+        self.items = []
+        self.history = []
+        self.quota = {}
+        self.pending_move = None
+        self.retries.clear()
+        self.parent_id = "root"
+        self.drive_id = None
+        self.query = ""
+        self.title = "My Drive"
+        self.pins = {}
+        self.error = ""
+        self.view = "home"
+        self.status = "Disconnected · No cloud connection"
+        if self.win:
+            self.win.query.set_text("")
+        self.log("Disconnected")
+        if leftovers:
+            warning = (
+                " Copy them somewhere permanent before logging out."
+                if str(leftovers).startswith("/run/")
+                else ""
+            )
+            self.message("Extra files from the Nemo view were preserved in " + str(leftovers) + warning)
+        if exc:
+            self.message("Disconnected. The local browsing folder could not be fully cleaned up.")
+        if self.exiting:
+            self.tray.set_visible(False)
+            self.release()
+            self.quit()
+        else:
+            self.render()
+
+    def shutdown(self):
+        self.exiting = True
+        self.disable()
+
+    def _watch(self, folders):
+        if not self.connected:
+            return
+        wanted = {}
+        for f in folders if self.pins else []:
+            try:
+                st = os.lstat(f)
+                if not stat.S_ISDIR(st.st_mode):
+                    continue
+                wanted[str(f)] = (st.st_dev, st.st_ino)
+            except OSError:
+                continue
+        for p in list(self._monitors):
+            if wanted.get(p) != self._identities.get(p):
+                self._monitors.pop(p).cancel()
+                self._identities.pop(p, None)
+        for p in set(wanted) - set(self._monitors):
+            try:
+                m = Gio.File.new_for_path(p).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+                m.connect("changed", self._local_change)
+                self._monitors[p] = m
+                self._identities[p] = wanted[p]
+            except GLib.Error:
+                self.message("Unable to watch a pinned directory. Use Sync now to include its edits.")
+                break
+
+    def _local_change(self, monitor, f, other, event):
+        if not self.connected or self.stopping:
+            return
+        if event == Gio.FileMonitorEvent.CHANGED:
+            return
+        for obj in [f, other]:
+            if obj and obj.get_path():
+                self._changes.add(obj.get_path())
+        self._plan()
+
+    def _plan(self):
+        if self._modal or self.busy or self.stopping or not self._changes or not self.connected:
+            return
+        if self._timeout:
+            GLib.source_remove(self._timeout)
+        self._timeout = GLib.timeout_add(2200, self._changed)
+
+    def _changed(self):
+        self._timeout = 0
+        if self.connected and not self.stopping and not self.busy and not self._modal and self._changes:
+            paths, self._changes = self._changes, set()
+            self.local_work("sync_local", list(paths), quiet=True)
+        return False
+
+    def drop_monitors(self):
+        if self._timeout:
+            GLib.source_remove(self._timeout)
+        self._timeout = 0
+        self._changes.clear()
+        for m in self._monitors.values():
+            m.cancel()
+        self._monitors.clear()
+        self._identities.clear()
+
+    def set_local(self, local):
+        result, entries, dirs, self.folder, self.recovery = local
+        self.pins = {x["id"]: x for x in entries}
+        self._watch(dirs)
+        if isinstance(result, dict):
+            down = result.get("downloaded", 0)
+            up = result.get("uploaded", 0)
+            issues = result.get("conflicts", 0) + result.get("errors", 0)
+            if result.get("errors", 0):
+                self._remember_retry("Sync offline files", self.refresh, "sync")
+
+            if down or up or issues:
+                self.status = f"{down} downloaded · {up} uploaded · {issues} need attention"
+                self.log(self.status, bool(issues))
+                for detail in result.get("messages", []):
+                    self.log(detail, True)
+                if issues:
+                    self.message(
+                        "Some files need attention. See Offline files and Activity for details."
+                    )
+        return result
+
+    def local_work(self, operation, *args, quiet=False):
+        names = {
+            "pin": "Making available offline",
+            "unpin": "Removing local copy",
+            "recover": "Recovering versions",
+            "sync_local": "Checking local edits",
+            "sync": "Syncing files",
+        }
+
+        def finish(local):
+            r = self.set_local(local)
+            if operation not in ("sync", "sync_local"):
+                self.status = {
+                    "pin": "Available offline",
+                    "unpin": "Local copy removed",
+                    "recover": "Recovery complete",
+                }[operation]
+                self.log(self.status)
+            if not quiet or any(
+                (r or {}).get(k) for k in ("uploaded", "downloaded", "conflicts", "errors")
+            ):
+                self.render()
+
+        title = names[operation]
+        if operation == "pin":
+            title += " · " + args[0]["name"]
+        retry = {"pin": "pin", "sync": "sync", "sync_local": "sync"}.get(operation)
+        self.submit(title, lambda: self.client.local(operation, *args), finish, quiet=quiet, retry=retry)
+
+    def offline_view(self, profile=None):
+        self.present_window()
+
+        def load():
+            saved = self.client.local_accounts()
+            local_profiles = [p for p in saved if p.get("provider", "google") == self.options.provider]
+            selected = profile or self.profile or (local_profiles[0] if local_profiles else None)
+            return saved, selected, self.client.local(profile=selected)
+
+        def finish(out):
+            self.profiles, self.profile, local = out
+            self.set_local(local)
+            self.view = "offline"
+            self.title = "Offline files"
+            self.history = []
+            self.status = "Available on this device" if self.pins else "No offline copies yet"
+            self.render()
+
+        self.submit("Opening local files", load, finish)
+
+    def location(self):
+        return self.view, self.parent_id, self.drive_id, self.query, self.title
+
+    def _browse(self, loc, history):
+        view, parent, team, query, title = loc
+
+        def ready(items):
+            self.view, self.parent_id, self.drive_id, self.query, self.title = loc
+            self.history = history
+            self.items = items
+            self.status = f"{len(items)} items · Online"
+            self.render()
+
+        self.submit("Loading " + title, lambda: self.client.browse(view, parent, query, team), ready)
+
+    def goto(self, view):
+        if self.busy:
+            return
+        if view == "offline":
+            self.offline_view()
+            return
+        if view == "activity":
+            self.view = view
+            self.title = "Activity"
+            self.history = []
+            self.render()
+            return
+        if not self.connected:
+            self.view = "home"
+            self.render()
+            return
+        if self.supports(view):
+            self._browse(
+                (view, "root", None, "", self.root_title if view == "folder" else VIEWS[view][0]), []
+            )
+
+    def inside(self, item):
+        self._browse(
+            ("folder", item["id"], item.get("driveId"), "", item["name"]),
+            self.history + [self.location()],
+        )
+
+    def back(self):
+        if self.history and not self.busy:
+            self._browse(self.history[-1], self.history[:-1])
+
+    def search(self, query):
+        if query and self.connected and not self.busy:
+            self._browse(("search", "root", None, query, "Search results"), [self.location()])
+
+    def refresh(self, initial=False, sync=True):
+        if self.busy or not self.connected:
+            return
+        v, p, t, q, _ = self.location()
+
+        def work():
+            local = self.client.local("sync" if sync else "inspect")
+            if v in ("offline", "activity"):
+                return local, None
+            return local, self.client.browse(v, p, q, t)
+
+        def ready(result):
+            local, items = result
+            if sync and isinstance(local[0], dict) and not local[0].get("errors"):
+                self.retries = [r for r in self.retries if r[3] != "sync"]
+            if items is not None:
+                self.items = items
+                self.status = f"{len(items)} items · Online"
+            elif sync:
+                self.status = "Sync complete"
+            self.set_local(local)
+            self.render()
+
+        self.submit(
+            "Syncing offline files" if sync else "Refreshing files",
+            work,
+            ready,
+            retry="sync" if sync else None,
+        )
+        if initial:
+            self.render()
+
+
+def main(argv=None):
+    argv = list(sys.argv if argv is None else argv)
+    GLib.set_application_name("Gclsync")
+    GLib.set_prgname("gclsync")
+    os.umask(0o077)
+    tray = "--tray" in argv
+    if tray:
+        argv.remove("--tray")
+    return Gclsync(tray).run(argv)
