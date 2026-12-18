@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from gclsync_app import goa
+from gclsync_app import goa, token_clock
 
 
 EMAIL = "alex+work@example.invalid"
@@ -29,6 +29,44 @@ def entry(key="acct_1", email=EMAIL):
 
 
 class AccountTests(unittest.TestCase):
+    def test_elapsed_clock_falls_back_when_boottime_is_unavailable(self):
+        for clock in (
+            SimpleNamespace(monotonic=Mock(return_value=12)),
+            SimpleNamespace(CLOCK_BOOTTIME=7, clock_gettime=Mock(side_effect=OSError),
+                            monotonic=Mock(return_value=12)),
+        ):
+            with patch.object(token_clock, "time", clock):
+                self.assertEqual(token_clock._select_clock()(), 12)
+
+    def test_lazy_renewal_at_deadline_and_after_suspend(self):
+        records = (dict([entry()]),)
+        # Run time stays fixed while boot time advances through sleep.
+        clock = SimpleNamespace(CLOCK_BOOTTIME=7, clock_gettime=Mock(return_value=100),
+                                monotonic=Mock(return_value=100))
+        with (
+            patch.object(token_clock, "time", clock),
+            patch.object(token_clock, "now", token_clock._select_clock()),
+            patch.object(goa, "_call", side_effect=[
+                records, ("first", 3600), records, ("second", 3600), records, ("third", 3600),
+            ]) as dbus,
+        ):
+            token = goa.token_provider(ACCOUNT)
+            dbus.assert_not_called()
+            self.assertEqual(token(), "first")
+            clock.clock_gettime.return_value = 100 + 3600 - 91
+            self.assertEqual(token(), "first")
+            clock.clock_gettime.return_value += 1
+            self.assertEqual(dbus.call_count, 2)
+            self.assertEqual(token(), "second")
+            clock.clock_gettime.return_value += 7200
+            self.assertEqual(dbus.call_count, 4)
+            self.assertEqual(token(), "third")
+            self.assertEqual(token(), "third")
+            self.assertEqual([c.args[2] for c in dbus.call_args_list],
+                             ["GetManagedObjects", "GetAccessToken"] * 3)
+            clock.clock_gettime.assert_called_with(7)
+            clock.monotonic.assert_not_called()
+
     def test_no_desktop_activity_while_disabled(self):
         with patch.object(goa, "_gio") as gio:
             token = goa.token_provider(ACCOUNT)

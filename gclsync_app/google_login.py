@@ -10,12 +10,11 @@ from pathlib import Path
 import re
 import secrets
 import stat
-import time
 from urllib.parse import urlencode
 
 import requests
 
-from . import network, preferences
+from . import network, preferences, token_clock
 from .client import UserError
 from .drive import Cancelled, Drive, DriveError
 from .login import RemoteIdentity
@@ -121,7 +120,7 @@ class BrowserLogin:
         fields["client_id"] = self._client.client_id
         if self._client.client_secret:
             fields["client_secret"] = self._client.client_secret
-        started = time.monotonic()
+        started = token_clock.now()
         with requests.Session() as session:
             session.trust_env = False
             try:
@@ -129,6 +128,8 @@ class BrowserLogin:
                     session, "POST", _TOKEN, self._cancel, data=fields,
                     timeout=(8, 20), allow_redirects=False,
                 ) as reply:
+                    if reply.status_code in (408, 429) or 500 <= reply.status_code < 600:
+                        raise DriveError("Google is temporarily unavailable. Wait a moment and retry.")
                     if reply.status_code != 200:
                         raise ValueError
                     data = reply.json()
@@ -144,7 +145,9 @@ class BrowserLogin:
                     raise ValueError
                 if "scope" in data and _SCOPE not in data["scope"].split():
                     raise DriveError("Grant Google Drive access in your browser and reconnect.")
-            except (requests.RequestException, AttributeError, KeyError, TypeError, ValueError):
+            except requests.RequestException:
+                raise DriveError("Could not reach Google. Check your connection and retry.") from None
+            except (AttributeError, KeyError, TypeError, ValueError):
                 raise DriveError(
                     "Google sign-in failed. Check the Desktop app client and reconnect in your browser."
                 ) from None
@@ -156,7 +159,10 @@ class BrowserLogin:
     def __call__(self, force=False):
         if not self._access:
             raise DriveError("Google Drive is disconnected.")
-        if force or time.monotonic() >= self._expiry:
+        if force or token_clock.now() >= self._expiry:
+            # A 401 may precede the deadline. If renewal fails, the next user
+            # request must retry it before sending the rejected token again.
+            self._expiry = 0
             if not self._refresh:
                 raise DriveError("Your Google session expired. Reconnect in your browser.")
             self._exchange(grant_type="refresh_token", refresh_token=self._refresh)

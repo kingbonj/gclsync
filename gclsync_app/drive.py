@@ -69,6 +69,10 @@ class NotFound(DriveError):
     pass
 
 
+class _Authorization(DriveError):
+    """Keep resumable upload state while the user can still retry in this connection."""
+
+
 class _Transient(DriveError):
     pass
 
@@ -222,18 +226,26 @@ class Drive:
         """Retry reads and status checks only. Never blindly repeat a mutation."""
         if retry is None:
             retry = method == "GET"
-        force = False
+        force = reauthorized = False
         attempts = 0
         while True:
             self._check()
             try:
                 token = self._token(force)
-            except (Cancelled, DriveError):
+                # A transport retry must reuse the renewed token. A later
+                # 401 on this request must not start another renewal loop.
+                force = False
+            except (Cancelled, Stalled):
                 raise
+            except DriveError as exc:
+                raise _Authorization(str(exc)) from None
             except Exception:
-                raise DriveError("Google sign-in failed. Reconnect Google Drive.") from None
+                raise _Authorization(
+                    "Google authorization failed. Check your connection and retry. "
+                    "If this persists, check Online Accounts."
+                ) from None
             if not token or not isinstance(token, str) or any(c.isspace() for c in token):
-                raise DriveError("Google sign-in is unavailable. Check your sign-in settings.")
+                raise _Authorization("Google sign-in is unavailable. Check your sign-in settings.")
             auth = {"Authorization": "Bearer " + token, **(headers or {})}
             keys = ",".join(i + "/" + self._keys[i] for i in ids if i in self._keys)
             if keys:
@@ -271,8 +283,8 @@ class Drive:
             ):
                 return response
             with response:
-                if code == 401 and not force:
-                    force = True
+                if code == 401 and not reauthorized:
+                    force = reauthorized = True
                     continue
                 reasons = set()
                 if code == 403:
@@ -289,13 +301,13 @@ class Drive:
                         continue
                     raise _Transient("Drive is busy. Wait briefly and try again.")
                 if code == 401:
-                    raise DriveError("Google sign-in expired. Reconnect Google Drive.")
+                    raise _Authorization("Google sign-in expired. Reconnect Google Drive.")
                 if "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in reasons or (
                     code == 403 and "insufficient_scope" in response.headers.get("WWW-Authenticate", "")
                 ):
-                    raise DriveError(
-                        "Google has not granted Drive access. Sign in again and grant Drive consent. "
-                        "No cloud mount is required."
+                    raise _Authorization(
+                        "Google has not granted Drive access. Check Drive consent. "
+                        "Some GNOME Online Accounts builds omit Drive. See Google setup for browser sign-in."
                     )
                 if "storageQuotaExceeded" in reasons:
                     raise DriveError("Google Drive has insufficient storage space.")
@@ -848,7 +860,7 @@ class Drive:
                     raise Conflict(
                         "Upload verification failed. Check the online version before retrying."
                     )
-            except (Cancelled, Stalled, _Transient):
+            except (Cancelled, Stalled, _Transient, _Authorization):
                 if not self._closed:
                     if len(self._uploads) >= 8 and key not in self._uploads:
                         self._uploads.pop(next(iter(self._uploads)))

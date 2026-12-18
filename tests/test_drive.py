@@ -197,6 +197,23 @@ class DriveTests(unittest.TestCase):
             self.api.about()
         self.assertEqual(self.token.call_args_list, [mock.call(False), mock.call(True)])
 
+    def test_401_then_transport_retry_reuses_renewed_token(self):
+        self.token.side_effect = lambda force: "new" if force or self.token.call_count > 1 else "old"
+        self.queue(response(status=401), response(status=503), response({"user": {}}))
+        self.assertEqual(self.api.about(), {"user": {}})
+        self.assertEqual(self.token.call_args_list, [mock.call(False), mock.call(True), mock.call(False)])
+        self.assertEqual(
+            [call.kwargs["headers"]["Authorization"] for call in self.req.call_args_list],
+            ["Bearer old", "Bearer new", "Bearer new"],
+        )
+
+    def test_401_after_transport_retry_does_not_repeat_refresh(self):
+        self.queue(response(status=401), requests.Timeout(), response(status=401))
+        with self.assertRaisesRegex(drive.DriveError, "expired"):
+            self.api.about()
+        self.assertEqual(self.token.call_args_list, [mock.call(False), mock.call(True), mock.call(False)])
+        self.assertEqual(self.req.call_count, 3)
+
     def test_get_retries_quota_and_network_errors_but_write_once(self):
         self.queue(
             response({"error": {"errors": [{"reason": "userRateLimitExceeded"}]}}, 403),
@@ -573,6 +590,33 @@ class DriveTests(unittest.TestCase):
         self.api.upload(self.path, "root")
         self.assertEqual(self.req.call_count, count + 1)
         self.assertEqual(self.call(-1).args[0], "GET")
+        self.assertFalse(self.api.can_resume)
+
+    def test_renewal_failure_after_commit_retries_verification_only(self):
+        self.path.write_bytes(b"hello")
+        self.queue(init(), response({"id": "blob"}), response(status=401), done())
+        self.token.side_effect = ["ok", "ok", "old", RuntimeError("private"), "new"]
+        with self.assertRaisesRegex(drive.DriveError, "retry") as caught:
+            self.api.upload(self.path, "root")
+        self.assertNotIn("private", str(caught.exception))
+        self.assertTrue(self.api.can_resume)
+        self.api.upload(self.path, "root")
+        self.assertEqual([c.args[0] for c in self.req.call_args_list], ["POST", "PUT", "GET", "GET"])
+        self.assertEqual(self.call(-1).args[1], drive.API + "/files/blob")
+        self.assertFalse(self.api.can_resume)
+
+    def test_renewal_failure_before_upload_chunk_keeps_same_session(self):
+        self.path.write_bytes(b"hello")
+        self.queue(init(), response(status=308), done())
+        self.token.side_effect = ["ok", drive.DriveError("Retry renewal"), "new", "new"]
+        with self.assertRaisesRegex(drive.DriveError, "Retry renewal"):
+            self.api.upload(self.path, "root")
+        self.assertTrue(self.api.can_resume)
+        self.api.upload(self.path, "root")
+        self.assertEqual([c.args[0] for c in self.req.call_args_list], ["POST", "PUT", "PUT"])
+        self.assertEqual(self.call(1).args[1], SESSION)
+        self.assertEqual(self.call(1).kwargs["headers"]["Content-Range"], "bytes */5")
+        self.assertEqual(self.call(2).args[1], SESSION)
         self.assertFalse(self.api.can_resume)
 
     def test_expired_upload_never_reposts_automatically(self):

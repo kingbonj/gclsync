@@ -4,7 +4,7 @@
 
 Gclsync is a small GTK 3 cloud file companion for Linux desktops. Use Google Drive, OneDrive, Dropbox or Nextcloud on its own, group services in tabs or split them across windows. It starts disconnected on every login, even if it was connected at logout. The app never mounts a cloud filesystem, modifies your file manager or starts a local file server.
 
-**Google Drive requires your own setup.** Use GNOME Online Accounts for sync without a personal Google Cloud project, or supply a Google Desktop app OAuth client for browser sync. **Open Drive website (no sync)** works with an ordinary Google login. See [Google setup on Linux](../GOOGLE-SETUP.md).
+**Google Drive requires your own setup.** Use a GNOME Online Accounts login with Drive permission, or supply a Google Desktop app OAuth client for browser sync. **Open Drive website (no sync)** works with an ordinary Google login. See [Google setup on Linux](../GOOGLE-SETUP.md).
 
 **OneDrive requires a Microsoft desktop application ID.** You or your administrator supplies the ID. [Set up OneDrive](../ONEDRIVE-SETUP.md) for a personal or work or school account.
 
@@ -14,10 +14,10 @@ For other distributions, follow [the per-user source instructions](#per-user-ins
 
 ### Debian package
 
-Use the 0.6.1 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
+Use the 0.6.2 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
 
 ```sh
-sha256sum -c gclsync_0.6.1_all.deb.sha256 && sudo apt install ./gclsync_0.6.1_all.deb
+sha256sum -c gclsync_0.6.2_all.deb.sha256 && sudo apt install ./gclsync_0.6.2_all.deb
 ```
 
 Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
@@ -102,7 +102,9 @@ If your desktop intercepts the drag, open **Services → Move tab to new window*
 
 ## Google sign-in without GNOME
 
-On Cinnamon, KDE Plasma or Xfce, you can add Google with a standalone GNOME Online Accounts frontend such as `gnome-online-accounts-gtk`. This uses the same account service as GNOME Settings. You can leave **Files** switched off to avoid a separate Drive device.
+On Cinnamon, KDE Plasma or Xfce, you can add Google with a standalone GNOME Online Accounts frontend such as `gnome-online-accounts-gtk`. This uses the same account service as GNOME Settings. Your GNOME account needs Drive permission. Some distributions omit it from the Google consent screen. You can leave **Files** switched off to avoid a separate Drive device.
+
+While connected, Gclsync renews access on the next Drive request when needed, including after sleep. It never wakes the laptop to refresh an idle connection. A revoked grant or missing Drive permission requires your attention.
 
 For sync without the desktop accounts service, choose **Sign in with browser**. You or your administrator must provide a Google Desktop app OAuth client. Gclsync includes no shared Google credentials and runs no hosted login service. It sends authorization and token requests directly to Google. An ordinary website login alone cannot authorize sync.
 

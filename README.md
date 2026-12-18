@@ -14,7 +14,7 @@
   <a href="docs/testing.md">Testing</a>
 </p>
 
-**0.6.1 source preview.** This checkout adds OneDrive and lets you use several providers in detachable tabs or separate windows. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
+**0.6.2 source preview.** This checkout adds OneDrive, detachable tabs and separate windows. It also improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
 
 Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
@@ -24,7 +24,7 @@ Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or 
 
 **[Set up Google Drive on Linux](GOOGLE-SETUP.md)**
 
-- **Desktop sync** works with Google configured in GNOME Online Accounts. On Cinnamon, KDE Plasma and Xfce you can use the standalone `gnome-online-accounts-gtk` app. No personal Google Cloud project is needed.
+- **Desktop sync** needs a GNOME Online Accounts login with Drive permission. Some builds omit Drive. On Cinnamon, KDE Plasma and Xfce you can use the standalone `gnome-online-accounts-gtk` app. With Drive permission, [access renews on demand](GOOGLE-SETUP.md#when-access-tokens-expire) without a personal Google Cloud project.
 - **Browser sync** requires a Google Desktop app OAuth client supplied by you or your administrator. Gclsync ships no Google credentials and provides no hosted login service.
 - **Website only** opens Google Drive with your usual browser login. Gclsync stays disconnected.
 

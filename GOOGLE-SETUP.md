@@ -11,9 +11,20 @@
 
 ## Using GNOME Online Accounts
 
-You do not need your own Google Cloud project or client file. The [desktop accounts service](https://help.gnome.org/users/gnome-help/stable/accounts-add.html.en) handles authorization. Use **GNOME Online Accounts…** in the Gclsync account menu to open the installed settings app. If you see an extra Drive device in your file manager, switch off **Files** for Google there while keeping the account signed in. Gclsync does not need a cloud mount.
+You can skip the Google Cloud project and client file if your GNOME account already has Drive permission. The [desktop accounts service](https://help.gnome.org/users/gnome-help/stable/accounts-add.html.en) handles authorization. Use **GNOME Online Accounts…** in the Gclsync account menu to open the installed settings app. If you see an extra Drive device in your file manager, switch off **Files** for Google there while keeping the account signed in. Gclsync does not need a cloud mount.
 
 In **Settings → Google Drive**, **Automatic** checks for an existing GNOME login only when you connect. If none is available, it looks for a client file and starts browser sign-in if one is present. Otherwise it opens setup. Select **GNOME Online Accounts** to restrict normal connections to that service, or **Web browser** to skip desktop account discovery.
+
+**If Google has not granted Drive access**, check whether the Google consent page offers Drive. Some GNOME Online Accounts builds [omit the Drive permission](https://discourse.gnome.org/t/google-drive-in-gnome-50/34417/7). A working calendar login or a **Files** switch alone cannot add that permission. If available, use a Drive-capable GNOME Online Accounts frontend to renew the same account and approve Drive. Otherwise use the browser method below. Avoid switching profiles while you have unsynced edits.
+
+## When access tokens expire
+
+Leave Gclsync connected. The next Drive request renews access when needed, even after the laptop sleeps. Gclsync does no scheduled sign-in or token polling while idle. You can leave **Files** off.
+
+- **GNOME Online Accounts** manages the refresh credential in the desktop keyring. Gclsync asks GNOME for a usable access token when the cached one has 90 seconds or less left. The GNOME account can also supply a token when you connect again after restarting Gclsync.
+- **Browser sign-in** renews access during the current connection when 60 seconds or less remain, provided Google issued a refresh token. Disconnecting or quitting clears the in-memory credentials, so the next connection requires browser sign-in.
+
+If the network drops during renewal, restore connectivity and choose **Retry** while still connected. After an HTTP 401, Gclsync asks for authorization again only once per request. If Google revokes access or your administrator requires another sign-in, renew the account through the original sign-in method. Renewing an access token cannot add a missing Drive permission.
 
 ## Using browser sign-in for sync
 

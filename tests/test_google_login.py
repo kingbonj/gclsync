@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from gclsync_app import drive, goa, google_login as google, loopback, network, preferences
+from gclsync_app import drive, goa, google_login as google, loopback, network, preferences, token_clock
 from gclsync_app.client import Client, UserError, identity
 
 
@@ -207,6 +207,55 @@ class BrowserTests(unittest.TestCase):
             self.assertEqual(self.login(), "fresh")
             self.assertEqual(self.login._refresh, "rotated")
             self.assertEqual(request.call_count, 2)
+
+    def test_repeated_lazy_refresh_after_sleep_without_refresh_token_rotation(self):
+        renewed = dict(TOKEN)
+        del renewed["refresh_token"]
+        with (
+            patch.object(token_clock, "now", return_value=100) as now,
+            patch.object(loopback, "receive_code", side_effect=self.redirect) as receive,
+            patch.object(network, "request", side_effect=[
+                reply(TOKEN), reply(dict(renewed, access_token="next")),
+                reply(dict(renewed, access_token="later")),
+            ]) as request,
+        ):
+            api = self.login.open(Mock(), self.cancel)
+            self.addCleanup(api.close)
+            now.return_value += 3600 - 61
+            self.assertEqual(self.login(), "mock-access")
+            now.return_value += 1
+            request.assert_called_once()
+            self.assertEqual(self.login(), "next")
+            now.return_value += 7200
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(self.login(), "later")
+            self.assertEqual(self.login(), "later")
+            self.assertEqual(request.call_count, 3)
+            for call in request.call_args_list[1:]:
+                fields = call.kwargs["data"]
+                self.assertEqual(fields["grant_type"], "refresh_token")
+                self.assertEqual(fields["refresh_token"], "mock-refresh")
+            receive.assert_called_once()
+            self.web.assert_called_once()
+
+    def test_failed_forced_refresh_retries_without_sending_rejected_token_or_reopening_browser(self):
+        with (
+            patch.object(loopback, "receive_code", side_effect=self.redirect),
+            patch.object(network, "request", side_effect=[
+                reply(TOKEN), reply({"error": "mock-secret"}, 503),
+                google.requests.Timeout("mock-secret"), reply({"error": "mock-secret"}, 429),
+                reply(dict(TOKEN, access_token="recovered")),
+            ]) as request,
+        ):
+            api = self.login.open(Mock(), self.cancel)
+            self.addCleanup(api.close)
+            for force in (True, False, False):
+                with self.assertRaisesRegex(drive.DriveError, "retry") as error:
+                    self.login(force=force)
+                self.assertNotRegex(str(error.exception), "mock-|reconnect")
+            self.assertEqual(self.login(), "recovered")
+            self.assertEqual(request.call_count, 5)
+            self.web.assert_called_once()
 
     def test_bad_token_responses_are_safe_and_create_no_profiles(self):
         for body, status in [

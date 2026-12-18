@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import shutil
-import time
+
+from . import token_clock
 
 
 _GOA = "org.gnome.OnlineAccounts"
@@ -115,14 +116,14 @@ class _TokenProvider:
     def __call__(self, force=False):
         if self._closed:
             raise GoaError("Google Drive is disconnected.")
-        if not force and self._token and time.monotonic() < self._until:
+        if not force and self._token and token_clock.now() < self._until:
             return self._token
         self._token = None
         selected = _current(self._account)
         path = f"{_ROOT}/Accounts/{selected.id}"
         if force:
             _call(path, _BASE, "EnsureCredentials", "(i)", 60000)
-        started = time.monotonic()
+        started = token_clock.now()
         value, ttl = _call(path, _OAUTH, "GetAccessToken", "(si)", 60000)
         if self._closed:
             raise GoaError("Google Drive is disconnected.")

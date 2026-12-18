@@ -2,6 +2,12 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+## Google Drive renewal in 0.6.2
+
+The unprivileged Linux and graphical Debian runs together passed 286 distinct tests. Each environment skips checks that need the other environment. The Google tests use simulated accounts and clocks. They cover sleep across token expiry, repeated renewal without a replacement refresh token, one authorization retry after HTTP 401, and recovery when renewal fails during an upload or its final verification.
+
+To check a real GNOME account, connect once, browse a folder and leave the connection idle beyond the token lifetime. Refresh the folder without disconnecting. Confirm it loads without another browser prompt. The same check after suspend exercises the Linux sleep clock. Keep tokens, account details and filenames out of test logs.
+
 ## Tab and window checks for 0.6.1
 
 The 278 automated tests passed across unprivileged Linux and graphical Debian. The Cinnamon X11 test used pointer and keyboard events to reorder, detach and rejoin tabs twice. It also hid and restored a busy tab. The simulated transfer continued with the same account, credentials and file list. The four-service scenario verified that even identical file names and IDs kept their edits separate. No live cloud accounts were used.
