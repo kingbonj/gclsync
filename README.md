@@ -17,7 +17,7 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 
 ![Gclsync showing My Drive, seven online-only items and an offline copy of Release notes](docs/screenshots/drive.png)
 
-*Gclsync 0.3.1 in ChromeOS Dark with a simulated Drive account.*
+*Gclsync 0.3.2 in ChromeOS Dark with a simulated Drive account.*
 
 ## How it works
 
@@ -26,7 +26,7 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 - **Browse in Nemo.** Open a temporary local folder of links. Double-click a folder to load its contents. Gclsync installs no Nemo extension and creates no cloud mount.
 - **Choose offline copies.** Use **Available offline** on a file or folder. While connected, Gclsync watches the chosen copies for edits. Use **Sync now** or reconnect to check for remote changes.
 - **Control transfers.** See progress, cancel a stalled task, review failures in **Activity** and retry. Resume support depends on the provider and transfer type.
-- **Match the panel.** Choose ChromeOS, Gruvbox or Srcery in light or dark. Each panel icon shows the current connection or transfer state.
+- **Match the panel.** Choose ChromeOS, Gruvbox or Srcery. [Srcery Light](docs/guide.md#appearance-and-activity) is a Gclsync adaptation. Each panel icon shows the current connection or transfer state.
 
 [View the tray menu, all six themes and the transfer controls](docs/screenshots.md)
 
@@ -36,10 +36,10 @@ Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file,
 
 Gclsync targets Debian Cinnamon on Volmar. Enable Cinnamon’s **XApp Status Applet** for the panel icon. If you previously installed Gclsync with `sh install.sh`, [remove the per-user launcher first](docs/guide.md#install-or-upgrade) to avoid shadowing the package. Settings and offline files stay in place.
 
-For version 0.3.1, open the downloaded package with your package manager or run this in the download directory.
+For version 0.3.2, open the downloaded package with your package manager or run this in the download directory.
 
 ```sh
-sudo apt install ./gclsync_0.3.1_all.deb
+sudo apt install ./gclsync_0.3.2_all.deb
 ```
 
 Start **Gclsync** from the applications menu as your regular desktop user. Open **Settings**, select a service and choose **Connect** when ready. For Google Drive, add your Google login in **Online Accounts**. See [service setup](docs/guide.md#choose-a-service) for details.

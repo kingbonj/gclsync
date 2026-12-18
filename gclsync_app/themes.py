@@ -8,42 +8,45 @@ NAMES = {"gruvbox": "Gruvbox", "srcery": "Srcery", "chromeos": "ChromeOS"}
 STATES = ("off", "ready", "busy", "waiting", "error")
 _ROLES = (
     "base side bar ink muted line control hover selected accent primary onprimary "
-    "green amber red violet blue"
+    "green amber red violet blue success error_text"
 ).split()
 
-# The first row contains the surfaces and type, the second the controls and
-# selection, and the third the file and status colours. Srcery Light is a
-# paper-toned adaptation of the dark palette.
+# Surfaces and type, controls and selection, then artwork and status text.
+# Gruvbox uses medium contrast, fg1, faded accents on light and bright on dark.
+# https://github.com/morhetz/gruvbox/blob/master/colors/gruvbox.vim
+# Srcery is a dark scheme. Our light adaptation reverses its neutrals and
+# uses the same upstream swatches. https://srcery.sh/resources/#guidelines
+# Small text sometimes needs a different swatch from the matching pictogram.
 _PALETTES = {
     ("gruvbox", False): (
-        "fbf1c7 f2e5bc f9f5d7 3c3836 564e46 d5c4a1 "
-        "ebdbb2 e2ce9f e9d3a7 913607 af3a03 fff8df "
-        "386042 875309 9d0006 8f3f71 076678"
+        "fbf1c7 f9f5d7 f9f5d7 3c3836 504945 d5c4a1 "
+        "ebdbb2 d5c4a1 f2e5bc af3a03 af3a03 fbf1c7 "
+        "79740e b57614 9d0006 8f3f71 076678 427b58 9d0006"
     ),
     ("gruvbox", True): (
-        "282828 1d2021 232323 fbf1c7 d5c4a1 504945 "
-        "3c3836 504945 533b26 fabd2f fabd2f 282828 "
-        "b8bb26 fe9b4d ff8a76 e09ab0 8fc6bf"
+        "282828 1d2021 1d2021 ebdbb2 d5c4a1 504945 "
+        "3c3836 504945 3c3836 fabd2f fabd2f 282828 "
+        "b8bb26 fabd2f fb4934 d3869b 83a598 b8bb26 fe8019"
     ),
     ("srcery", False): (
-        "fff7e8 faebd1 fff3db 25231f 584f43 dfccaa "
-        "efe2c8 e5d4b5 c6eae0 005d5a 00635f fffcf4 "
-        "2e5c2e 8e4200 a52824 99224e 1e5181"
+        "fce8c3 fce8c3 fce8c3 121110 45433e 917e6b "
+        "c5b088 917e6b c5b088 294229 1e5181 fce8c3 "
+        "2e5c2e 433519 4f2321 e02c6d 1e5181 2e5c2e 4f2321"
     ),
     ("srcery", True): (
-        "1c1b19 121110 191816 fce8c3 c5b088 3b3935 "
-        "312f2c 45433e 153e3c 2be4d0 2be4d0 121110 "
-        "98bc37 fed06e ff8271 ff79a4 78b9f2"
+        "121110 1c1b19 1c1b19 fce8c3 c5b088 3b3935 "
+        "312f2c 45433e 3b3935 2be4d0 2be4d0 121110 "
+        "98bc37 fed06e f75341 ff5c8f 68a8e4 98bc37 f75341"
     ),
     ("chromeos", False): (
         "ffffff f0f4f9 f8fafd 1f1f1f 4a5669 dbe2ed "
         "e9eff7 dfe9f7 d3e3fd 0b57d0 0b57d0 ffffff "
-        "11693c 8a4800 b3261e 7041a5 1b5eaf"
+        "11693c 8a4800 b3261e 7041a5 1b5eaf 11693c b3261e"
     ),
     ("chromeos", True): (
         "191e27 141922 161b23 edf2fb b2bfd2 303946 "
         "293344 35445b 233e63 a8caff a8c7fa 062e60 "
-        "73dcb7 ffb77e ffaba4 d9a2ff 99bcff"
+        "73dcb7 ffb77e ffaba4 d9a2ff 99bcff 73dcb7 ffaba4"
     ),
 }
 
@@ -57,6 +60,15 @@ def palette(theme, dark):
     return {role: "#" + color for role, color in zip(_ROLES, colors, strict=True)}
 
 
+def artwork_palette(theme, dark):
+    colors = palette(theme, dark)
+    if _key(theme, dark) == ("srcery", False):
+        # Keep normal red and teal distinct from dark yellow at panel size.
+        # Both need bright white behind them, including the lower cloud stop.
+        colors.update(red="#ef2f27", accent="#008080", selected=colors["base"])
+    return colors
+
+
 def tray_icon(theme, dark, state):
     theme, dark = _key(theme, dark)
     if state not in (*STATES, "gclsync", "welcome"):
@@ -66,11 +78,33 @@ def tray_icon(theme, dark, state):
 
 
 def stylesheet(theme, dark):
-    definitions = "".join(
-        f"@define-color gs_{role} {color};\n" for role, color in palette(theme, dark).items()
+    theme, dark = _key(theme, dark)
+    colors = palette(theme, dark)
+    # ChromeOS uses tinted surfaces. Keep the other themes on their own
+    # neutral ramps even when hovering, selecting files or showing errors.
+    surfaces = {
+        "divider": ("line", "mix(@gs_base,@gs_line,.68)"),
+        "row_hover": ("control", "mix(@gs_base,@gs_control,.65)"),
+        "table": ("bar", "mix(@gs_base,@gs_control,.45)"),
+        "warning": ("bar", "mix(@gs_base,@gs_red,.11)"),
+    }
+    for hue in ("blue", "amber", "green", "red", "violet"):
+        surfaces["tile_" + hue] = ("base", f"mix(@gs_base,@gs_{hue},.14)")
+    for role, (neutral, tint) in surfaces.items():
+        colors[role] = tint if theme == "chromeos" else colors[neutral]
+    definitions = "".join(f"@define-color gs_{role} {color};\n" for role, color in colors.items())
+    if theme == "chromeos":
+        interaction = "background:mix(@gs_primary,@gs_onprimary,.07)"
+    else:
+        interaction = "box-shadow:inset 0 0 0 1px @gs_onprimary"
+        # Some neutral ramps use the same fill for selection and hover.
+        definitions += ".gs-window .filelist row:selected {box-shadow:inset 3px 0 @gs_accent;}\n"
+    definitions += (
+        ".gs-window button.primary:hover, .gs-settings button.suggested-action:hover "
+        f"{{{interaction};}}\n"
     )
     # Keep each preview in its own palette, including while another tile is selected.
-    previews = []
+    previews = ["/* Palette previews */"]
     for name, night in _PALETTES:
         selector = ".gs-settings button.palette." + name + ("-dark" if night else "-light")
         colors = palette(name, night)

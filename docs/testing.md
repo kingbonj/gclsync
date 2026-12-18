@@ -2,18 +2,19 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
-## What was tested in 0.3.1
+## What was tested in 0.3.2
 
 Gclsync was developed for Volmar running Debian Cinnamon. The desktop checks used an isolated Debian 13 environment, Python 3.13 and a simulated cloud account.
 
 | Area | Evidence |
 | --- | --- |
-| Automated suite | 196 distinct tests passed across two environments. An unprivileged Linux user ran the installer checks and a graphical Debian session ran the GTK checks. |
+| Automated suite | 199 distinct tests passed across two environments. An unprivileged Linux user ran the installer checks and a graphical Debian session ran the GTK checks. |
 | Desktop | The Cinnamon XApp tray started disconnected. The test connected to a simulated Drive, opened an actual folder link in Nemo, handled an offline edit, cancelled and retried transfers, and revoked links on disconnect. |
 | Drag and drop | A regular user in a separate Cinnamon X11 session copied files in both directions between the simulated account and real Nemo windows and desktop icons. The test checked subfolder targeting, original files, exact contents and refusal to overwrite a local edit. |
 | Updates | Simulated GitHub requests covered stable version comparisons, redirects, size, checksum, invalid packages, cancellation and retry. GTK controls were exercised while disconnected. |
-| Packaging | The Debian package was rebuilt and compared byte for byte. Upgrading 0.3.0 to 0.3.1 in a disposable Debian 13 system preserved a sample profile and offline edit. Launch and removal also passed. |
+| Packaging | The Debian package was rebuilt and compared byte for byte. Upgrading 0.3.1 to 0.3.2 in a disposable Debian 13 system preserved a sample profile and offline edit. Launch and removal also passed. |
 | Earlier migration checks (0.2.2) | Separate disposable installations of gsync 0.2.0 and ClySync 0.2.1 preserved preferences, account indexes and an edited offline file. The edit reached the simulated provider once. |
+| Palettes | All 28 Gruvbox and Srcery SVGs and their window colours were checked against the upstream swatches. Tested text pairs met 4.5∶1 contrast. The cloud outline, arrow and badge symbols met 3∶1 against their fills. |
 | Artwork | All 49 SVGs use the same circular arrow. The icon checks covered 504 renders across 14 sizes. The header, settings preview and welcome illustration matched direct SVG rendering at 1× and 2× scale. |
 
 Live account consent, real uploads, provider-specific server behaviour, physical display quality and power consumption on Volmar still need validation. The short idle check is useful for finding unexpected startup work. It cannot establish a battery-life figure.
@@ -56,8 +57,8 @@ Run the builder as your ordinary user with Python 3 and `dpkg-deb` installed. Th
 
 ```sh
 /usr/bin/python3 -IB packaging/build_deb.py
-(cd dist && sha256sum -c gclsync_0.3.1_all.deb.sha256)
-dpkg-deb --info dist/gclsync_0.3.1_all.deb
+(cd dist && sha256sum -c gclsync_0.3.2_all.deb.sha256)
+dpkg-deb --info dist/gclsync_0.3.2_all.deb
 ```
 
 For another version, substitute its filename. Use the same `SOURCE_DATE_EPOCH` and packaging tools for reproducible comparisons. The updater expects a published, stable GitHub release tagged `vX.Y.Z`, a single matching `gclsync_X.Y.Z_all.deb` asset and GitHub’s SHA-256 metadata. Keep the checksum sidecar with the package for manual verification.

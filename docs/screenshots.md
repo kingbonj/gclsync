@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Testing](testing.md)
 
-These captures show Gclsync 0.3.1 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
+These captures show Gclsync 0.3.2 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
 
 ## From login to the first file
 
@@ -41,6 +41,13 @@ Gclsync creates temporary links for the current folder. In this example, opening
 Choose a service and preview the colours before saving. The Nextcloud address and username below are examples.
 
 [![Settings showing Nextcloud and the six light and dark palettes](screenshots/settings.png)](screenshots/settings.png)
+
+Compare the same folder in each [Gruvbox and Srcery appearance](guide.md#appearance-and-activity). Srcery Light is Gclsync’s adaptation of the dark scheme.
+
+| Light | Dark |
+| --- | --- |
+| [![My Drive in Gruvbox Light](screenshots/gruvbox-light.png)](screenshots/gruvbox-light.png) | [![My Drive in Gruvbox Dark](screenshots/gruvbox-dark.png)](screenshots/gruvbox-dark.png) |
+| [![My Drive in the Srcery Light adaptation](screenshots/srcery-light.png)](screenshots/srcery-light.png) | [![My Drive in Srcery Dark](screenshots/srcery-dark.png)](screenshots/srcery-dark.png) |
 
 | Dropbox in Srcery Dark | Nextcloud in Gruvbox Light |
 | --- | --- |

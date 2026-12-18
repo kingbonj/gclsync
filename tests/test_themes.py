@@ -9,6 +9,25 @@ from gclsync_app import themes
 
 VARIANTS = [(name, dark) for name in themes.NAMES for dark in (False, True)]
 
+# Independent, offline snapshots of the original projects' colour tables.
+# https://github.com/morhetz/gruvbox/blob/master/colors/gruvbox.vim
+# https://github.com/srcery-colors/srcery-palette/blob/main/palette.json
+SWATCHES = {
+    "gruvbox": (
+        "1d2021 282828 32302f 3c3836 504945 665c54 7c6f64 928374 "
+        "f9f5d7 fbf1c7 f2e5bc ebdbb2 d5c4a1 bdae93 a89984 "
+        "fb4934 b8bb26 fabd2f 83a598 d3869b 8ec07c fe8019 "
+        "cc241d 98971a d79921 458588 b16286 689d6a d65d0e "
+        "9d0006 79740e b57614 076678 8f3f71 427b58 af3a03"
+    ),
+    "srcery": (
+        "121110 ef2f27 519f50 fbb829 2c78bf e02c6d 0aaeb3 c5b088 "
+        "917e6b f75341 98bc37 fed06e 68a8e4 ff5c8f 2be4d0 fce8c3 "
+        "294229 4f2321 1e5181 433519 2e5c2e ff5f00 ff8700 008080 "
+        "1c1b19 262522 312f2c 3b3935 45433e 504d47 0e0d0c"
+    ),
+}
+
 
 def luminance(color):
     def linear(value):
@@ -19,25 +38,83 @@ def luminance(color):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
+def contrast(a, b):
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
 class ThemeTests(unittest.TestCase):
     def test_palette_roles_and_text_contrast(self):
         self.assertEqual(len(VARIANTS), 6)
         for variant in VARIANTS:
             colors = themes.palette(*variant)
             css = themes.stylesheet(*variant).decode()
-            self.assertEqual(set(re.findall(r"@gs_(\w+)", css)), set(colors))
+            defined = set(re.findall(r"@define-color gs_(\w+)", css))
+            self.assertEqual(set(re.findall(r"@gs_(\w+)", css)), defined)
+            self.assertTrue(set(colors) <= defined)
             for role, surfaces in {
-                "ink": ["base", "selected", "control", "hover"],
-                "muted": ["base", "side", "selected", "bar"],
+                "ink": ["base", "side", "bar", "selected", "control", "hover"],
+                "muted": ["base", "side", "selected", "bar", "control"],
                 "accent": ["base", "selected"],
                 "onprimary": ["primary"],
-                "green": ["bar"],
+                "success": ["bar"],
+                "error_text": ["base"],
                 "red": ["bar"],
             }.items():
                 for surface in surfaces:
                     with self.subTest(variant=variant, foreground=role, background=surface):
-                        low, high = sorted(luminance(colors[k]) for k in (role, surface))
-                        self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5)
+                        self.assertGreaterEqual(contrast(colors[role], colors[surface]), 4.5)
+
+    def test_upstream_swatches_in_styles_and_bundled_artwork(self):
+        for name, swatches in SWATCHES.items():
+            allowed = {"#" + c for c in swatches.split()}
+            for dark in (False, True):
+                with self.subTest(theme=name, dark=dark):
+                    colors = themes.palette(name, dark)
+                    css = themes.stylesheet(name, dark).decode()
+                    # Settings deliberately shows the other five palettes too.
+                    css, previews = css.split("/* Palette previews */", 1)
+                    self.assertNotIn("mix(", css)
+                    for theme, night in VARIANTS:
+                        preview = themes.palette(theme, night)
+                        tile = ".palette." + theme + ("-dark" if night else "-light")
+                        self.assertIn(tile + " {background:" + preview["base"] + ";}", previews)
+                        self.assertIn(tile + " label {color:" + preview["ink"] + ";}", previews)
+                    used = set(colors.values()) | set(re.findall(r"#[\da-fA-F]+", css))
+                    for state in (*themes.STATES, "gclsync", "welcome"):
+                        svg = themes.tray_icon(name, dark, state).read_text()
+                        used.update(re.findall(r"#[\da-fA-F]+\b", svg))
+                    self.assertEqual(used - allowed, set())
+
+    def test_upstream_light_and_dark_roles(self):
+        for variant, expected in {
+            ("gruvbox", False): "fbf1c7 3c3836 9d0006 79740e b57614 076678 8f3f71",
+            ("gruvbox", True): "282828 ebdbb2 fb4934 b8bb26 fabd2f 83a598 d3869b",
+            ("srcery", False): "fce8c3 121110 4f2321 2e5c2e 433519 1e5181 e02c6d",
+            ("srcery", True): "121110 fce8c3 f75341 98bc37 fed06e 68a8e4 ff5c8f",
+        }.items():
+            colors = themes.palette(*variant)
+            roles = "base ink red green amber blue violet".split()
+            self.assertEqual([colors[k] for k in roles], ["#" + c for c in expected.split()])
+
+    def test_arrow_outline_and_badge_contrast(self):
+        for name in SWATCHES:
+            for dark in (False, True):
+                for state in ("gclsync", *themes.STATES):
+                    path = themes.tray_icon(name, dark, state)
+                    with self.subTest(path=path):
+                        svg = ElementTree.parse(path).getroot()
+                        stops = [s.get("stop-color") for s in svg.findall(".//{*}stop")]
+                        self.assertEqual(len(stops), 2)
+                        arrow = svg.find(".//*[@id='sync-arrow']")
+                        strokes = [part.get("stroke") for part in arrow[:4]]
+                        strokes.append(svg.find("{*}path").get("stroke"))
+                        for color in strokes:
+                            for stop in stops:
+                                self.assertGreaterEqual(contrast(color, stop), 3)
+                        if state != "gclsync":
+                            badge = svg.find("{*}circle").get("fill")
+                            self.assertGreaterEqual(contrast(badge, svg[-1].get("fill")), 3)
 
     def test_all_icons_are_distinct_bundled_and_self_contained(self):
         seen = set()
@@ -71,7 +148,7 @@ class ThemeTests(unittest.TestCase):
                     colors = ["#3c82ee", "#28a368", "#f7b729", "#e54e41"]
                 else:
                     theme, mode = path.parent.name.rsplit("-", 1)
-                    palette = themes.palette(theme, mode == "dark")
+                    palette = themes.artwork_palette(theme, mode == "dark")
                     colors = [palette[k] for k in ("blue", "green", "amber", "red")]
                 self.assertEqual([part.get("stroke") for part in arrow[:4]], colors)
                 self.assertEqual(arrow[4].get("fill"), colors[0])
@@ -165,25 +242,26 @@ class ThemeTests(unittest.TestCase):
         if not Gtk.init_check()[0]:
             self.skipTest("GTK cannot open this display")
 
-        win = Gtk.Window()
-        self.addCleanup(win.destroy)
-        row = Gtk.Box()
-        win.add(row)
-        scale = win.get_scale_factor()
         icons = []
-        for name, size in (("gclsync", 34), ("ready", 36), ("welcome", 324)):
-            image = Gtk.Image()
-            path = themes.tray_icon("chromeos", True, name)
-            if name == "welcome":
-                image.set_from_file(str(path))
-            else:
-                themes.set_icon(image, path, size)
-            row.add(image)
-            icons.append((image, path, size))
-        win.show_all()
+        for variant in VARIANTS:
+            win = Gtk.Window()
+            self.addCleanup(win.destroy)
+            row = Gtk.Box()
+            win.add(row)
+            for name, size in (("gclsync", 34), ("ready", 36), ("welcome", 324)):
+                image = Gtk.Image()
+                path = themes.tray_icon(*variant, name)
+                if name == "welcome":
+                    image.set_from_file(str(path))
+                else:
+                    themes.set_icon(image, path, size)
+                row.add(image)
+                icons.append((image, path, size))
+            win.show_all()
         while Gtk.events_pending():
             Gtk.main_iteration()
         for image, path, size in icons:
+            scale = image.get_scale_factor()
             with self.subTest(path=path, scale=scale):
                 width = image.get_allocated_width() * scale
                 height = image.get_allocated_height() * scale

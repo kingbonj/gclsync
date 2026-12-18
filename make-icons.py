@@ -62,7 +62,7 @@ roles = {
 }
 for theme in themes.NAMES:
     for dark in (False, True):
-        colors = themes.palette(theme, dark)
+        colors = themes.artwork_palette(theme, dark)
         lookup = {literal: colors[role] for role, old in roles.items() for literal in old.split()}
         for name in ("gclsync", "welcome", *symbols):
             source = (d / f"{name}.svg").read_text()

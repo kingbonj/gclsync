@@ -19,8 +19,10 @@
 .gs-window .strong {font-weight:600;}
 .gs-window .number {font-feature-settings:"tnum"; font-size:13px; color:@gs_muted;}
 .gs-window .accent {color:@gs_accent;}
-.gs-window .good, .gs-bar .state.ok {color:@gs_green;}
+.gs-window .good {color:@gs_green;}
+.gs-bar .state.ok {color:@gs_success;}
 .gs-window .danger, .gs-bar .state.warn {color:@gs_red;}
+.gs-window label.danger {color:@gs_error_text;}
 .gs-bar .state {font-size:13px; font-weight:600; color:@gs_muted;}
 .gs-window separator, .gs-menu separator {background:@gs_line;}
 
@@ -46,7 +48,6 @@
 .gs-window button.nav.selected label, .gs-window button.nav.selected image {color:@gs_accent; font-weight:600;}
 .gs-window button.primary, .gs-settings button.suggested-action {background:@gs_primary; padding:9px 17px; font-weight:bold;}
 .gs-window button.primary label, .gs-window button.primary image, .gs-settings button.suggested-action label {color:@gs_onprimary;}
-.gs-window button.primary:hover, .gs-settings button.suggested-action:hover {background:mix(@gs_primary,@gs_onprimary,.07);}
 .gs-window button.primary:focus {outline-color:@gs_onprimary;}
 .gs-window button.link {background:transparent; padding:3px 7px;}
 .gs-window button.link label {color:@gs_accent;}
@@ -62,23 +63,23 @@
 .gs-window progressbar trough {background:@gs_line; border:0; min-height:5px; border-radius:4px;}
 .gs-window progressbar progress {background:@gs_accent; min-height:5px; border:0; border-radius:4px;}
 
-.gs-window .filelist row {border-bottom:1px solid mix(@gs_base,@gs_line,.68); padding:0;}
-.gs-window .filelist row:hover {background:mix(@gs_base,@gs_control,.65);}
+.gs-window .filelist row {border-bottom:1px solid @gs_divider; padding:0;}
+.gs-window .filelist row:hover {background:@gs_row_hover;}
 .gs-window .filelist row:selected {background:@gs_selected;}
-.gs-window .tablehead {border-bottom:1px solid @gs_line; padding:9px 14px; background:mix(@gs_base,@gs_control,.45);}
+.gs-window .tablehead {border-bottom:1px solid @gs_line; padding:9px 14px; background:@gs_table;}
 .gs-window .tablehead label {color:@gs_muted; font-size:12px; font-weight:600;}
 .gs-window .bottom {background:@gs_bar; border-top:1px solid @gs_line; padding:10px 18px;}
-.gs-window .warning {background:mix(@gs_base,@gs_red,.11); padding:9px 16px; color:@gs_red;}
+.gs-window .warning {background:@gs_warning; padding:9px 16px; color:@gs_red;}
 .gs-window .warning label {color:@gs_red;}
 .gs-window .device-note {padding:8px 14px; background:@gs_selected;}
 .gs-window .device-note label {font-size:13px; color:@gs_accent;}
 .gs-window .usericon {background:@gs_selected; color:@gs_accent; border-radius:18px; padding:8px;}
-.gs-window .glyph {padding:7px; border-radius:8px; background:mix(@gs_base,@gs_blue,.14); color:@gs_blue;}
+.gs-window .glyph {padding:7px; border-radius:8px; background:@gs_tile_blue; color:@gs_blue;}
 .gs-window .glyph.folder {background:@gs_selected; color:@gs_accent;}
-.gs-window .glyph.image {background:mix(@gs_base,@gs_amber,.14); color:@gs_amber;}
-.gs-window .glyph.sheet {background:mix(@gs_base,@gs_green,.14); color:@gs_green;}
-.gs-window .glyph.pdf {background:mix(@gs_base,@gs_red,.14); color:@gs_red;}
-.gs-window .glyph.media {background:mix(@gs_base,@gs_violet,.14); color:@gs_violet;}
+.gs-window .glyph.image {background:@gs_tile_amber; color:@gs_amber;}
+.gs-window .glyph.sheet {background:@gs_tile_green; color:@gs_green;}
+.gs-window .glyph.pdf {background:@gs_tile_red; color:@gs_red;}
+.gs-window .glyph.media {background:@gs_tile_violet; color:@gs_violet;}
 
 .gs-menu {background:@gs_bar; color:@gs_ink; border:1px solid @gs_line; padding:4px;}
 .gs-menu menuitem {background:transparent; color:@gs_ink; padding:6px 10px; border-radius:5px;}

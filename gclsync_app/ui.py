@@ -100,7 +100,7 @@ def file_icon(f):
     if mt == FOLDER:
         g, c = "folder-symbolic", "folder"
     elif mt == SHORTCUT:
-        g, c = "emblem-symbolic-link-symbolic", "note"
+        g, c = "insert-link-symbolic", "note"
     elif "pdf" in mt:
         g, c = "x-office-document-symbolic", "pdf"
     elif "spreadsheet" in mt or "excel" in mt or "csv" in mt:
@@ -146,7 +146,7 @@ class Window(Gtk.ApplicationWindow):
         self.state_label = label("Disconnected", "state")
         header.pack_end(self.power)
         header.pack_end(self.state_label)
-        self.settings_button = button("", app.settings, "emblem-system-symbolic", "flat", "Settings")
+        self.settings_button = button("", app.settings, "preferences-system-symbolic", "flat", "Settings")
         header.pack_end(self.settings_button)
         outer = box(True)
         self.add(outer)
@@ -393,7 +393,7 @@ class Window(Gtk.ApplicationWindow):
         glyph = (
             "dialog-warning-symbolic"
             if error
-            else ("emblem-ok-symbolic" if pin else "cloud-outline-symbolic")
+            else ("object-select-symbolic" if pin else "cloud-outline-symbolic")
         )
         if not Gtk.IconTheme.get_default().has_icon(glyph):
             glyph = "network-server-symbolic"
@@ -424,7 +424,7 @@ class Window(Gtk.ApplicationWindow):
         add(
             line,
             style(
-                icon("dialog-warning-symbolic" if kind == "error" else "emblem-ok-symbolic"),
+                icon("dialog-warning-symbolic" if kind == "error" else "object-select-symbolic"),
                 "danger" if kind == "error" else "good",
             ),
         )
@@ -575,9 +575,9 @@ class Window(Gtk.ApplicationWindow):
         self.status_icon.set_from_icon_name(
             "dialog-warning-symbolic"
             if a.error
-            else "emblem-synchronizing-symbolic"
+            else "view-refresh-symbolic"
             if a.busy
-            else "emblem-ok-symbolic"
+            else "object-select-symbolic"
             if a.connected
             else "network-offline-symbolic",
             Gtk.IconSize.BUTTON,

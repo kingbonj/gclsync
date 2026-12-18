@@ -67,6 +67,9 @@ class Settings(Gtk.Dialog):
                 logo = themes.tray_icon(key, dark, "ready")
                 themes.set_icon(add(cell, Gtk.Image()), logo, 36)
                 text = name + (" Dark" if dark else " Light")
+                if key == "srcery" and not dark:
+                    text += " (adapted)"
+                    tile.set_tooltip_text("Gclsync’s light adaptation of the Srcery dark palette.")
                 add(cell, label(text, align=0.5))
                 tile.get_accessible().set_name(text)
                 tile.connect("clicked", lambda _, k=key, d=dark: self.preview(k, d))
