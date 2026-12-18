@@ -109,6 +109,9 @@ class PackagingTests(unittest.TestCase):
         share = self.tree / "usr/share"
         menu = share / f"applications/{APP}.desktop"
         tray = self.tree / f"etc/xdg/autostart/{APP}.desktop"
+        for entry in (menu, tray):
+            self.assertIn(f"Icon={APP}\n", entry.read_text())
+            self.assertIn(f"StartupWMClass={APP}\n", entry.read_text())
         self.assertIn('Exec="/usr/bin/gclsync" %F\n', menu.read_text())
         self.assertIn('Exec="/usr/bin/gclsync" --tray\n', tray.read_text())
         self.assertNotIn("OnlyShowIn=", tray.read_text())

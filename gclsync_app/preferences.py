@@ -95,12 +95,43 @@ def load():
 
 def save(options):
     options.validate()
-    dest = path()
+    _save_json(path(), asdict(options))
+
+
+def _save_json(dest, values):
     handle, tmp, target = stable_path(dest.parent, dest.name)
     try:
         with handle:
-            json.dump(asdict(options), handle, indent=2)
+            json.dump(values, handle, indent=2)
             handle.write("\n")
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _view_path(provider):
+    if provider not in PROVIDERS:
+        raise ValueError("Unsupported service")
+    return path().with_name(f"view-{provider}.json")
+
+
+def load_view(provider):
+    """Ignore invalid optional layout data without blocking sign-in."""
+    try:
+        src = _view_path(provider)
+        if not src.is_symlink() and src.is_file() and src.stat().st_size <= 1024:
+            raw = json.loads(src.read_text(encoding="utf8"))
+            layout, widths = raw["layout"], raw["widths"]
+            if (
+                layout in ("list", "grid") and isinstance(widths, list) and len(widths) == 3
+                and all(type(w) is int and 1 <= w <= 4096 for w in widths)
+            ):
+                return layout, tuple(widths)
+    except (ValueError, TypeError, KeyError, OSError, RecursionError):
+        pass
+    return "list", None
+
+
+def save_view(provider, layout, widths):
+    """Persist just the view and column sizes, never file or account data."""
+    _save_json(_view_path(provider), {"layout": layout, "widths": widths})

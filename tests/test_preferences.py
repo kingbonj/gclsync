@@ -27,6 +27,22 @@ class PrefTests(unittest.TestCase):
         self.client = Client(Mock(), threading.Event(), self.home / "data")
         self.addCleanup(self.client.disconnect)
 
+    def test_view_preferences_isolated_from_credentials_and_other_services(self):
+        self.assertEqual(preferences.load_view("google"), ("list", None))
+        self.assertFalse(preferences.path().parent.exists())
+        preferences.save_view("google", "grid", (178, 120, 52))
+        self.assertEqual(preferences.load_view("google"), ("grid", (178, 120, 52)))
+        self.assertEqual(preferences.load_view("dropbox"), ("list", None))
+        saved = preferences.path().with_name("view-google.json")
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(preferences.path().exists())
+        with self.assertRaises(ValueError):
+            preferences.save_view("../untrusted", "grid", (123, 98, 75))
+        for value in ('{', '[]', '{"layout":"grid","widths":[1,true,3]}',
+                      '{"layout":"grid","widths":[32000,120,52]}', 'a' * 1025):
+            saved.write_text(value)
+            self.assertEqual(preferences.load_view("google"), ("list", None))
+
     def test_defaults_and_six_variants(self):
         self.assertEqual(preferences.load().provider, "google")
         self.assertFalse(preferences.path().exists())

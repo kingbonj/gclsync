@@ -2,6 +2,17 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+## File views and desktop controls in 0.6.3
+
+The unprivileged Linux and graphical Debian runs together passed 301 distinct tests. The desktop tests use simulated accounts. The graphical checks cover per-service layout preferences, list alignment with scrollbars, drag targets, selection, offline files, paging, detached windows and pending dialogs.
+
+For the Cinnamon pointer check, use isolated test accounts and the desktop’s own theme. Repeat with 1× and 2× scaling.
+
+1. Connect a service and drag each divider. Check that each row lines up with the header and that the reset button restores the starting widths.
+2. Switch to Grid view, select an item and switch back. Confirm the same item stays selected. Open a folder and go back. Check the test provider recorded only metadata requests.
+3. Maximise and restore twice. Detach a tab, minimise it and open it again. Rejoin the tab and check that restoring the window gives it a usable size.
+4. With two windows open, left-click the panel icon twice. Both windows should minimise, then maximise. Right-click should open the menu. Check the task switcher shows the Gclsync icon.
+
 ## Google Drive renewal in 0.6.2
 
 The unprivileged Linux and graphical Debian runs together passed 286 distinct tests. Each environment skips checks that need the other environment. The Google tests use simulated accounts and clocks. They cover sleep across token expiry, repeated renewal without a replacement refresh token, one authorization retry after HTTP 401, and recovery when renewal fails during an upload or its final verification.

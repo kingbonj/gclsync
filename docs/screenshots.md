@@ -4,7 +4,15 @@
 
 These screenshots use simulated accounts and files. Select an image to see it at full size. The main window, settings, file operations and transfer examples were captured in Gclsync 0.5.2 on Debian Cinnamon. The desktop comparison shows 0.4.0, the animation and hover examples show 0.3.3, and the drag-and-drop and icon charts show 0.3.2.
 
-[Tabs and windows](#tabs-and-windows) · [Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
+[List and grid](#list-and-grid) · [Tabs and windows](#tabs-and-windows) · [Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
+
+## List and grid
+
+Gclsync 0.6.3 on Cinnamon with Gruvbox Dark. The same eight demo items appear in both layouts. [Resize a column or change the view](guide.md#file-views-and-column-widths) without downloading any files.
+
+[![List view with draggable column dividers](screenshots/list-view.png)](screenshots/list-view.png)
+
+[![Grid view showing file types, stars and availability](screenshots/grid-view.png)](screenshots/grid-view.png)
 
 ## Tabs and windows
 

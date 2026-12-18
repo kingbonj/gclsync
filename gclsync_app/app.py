@@ -14,7 +14,7 @@ import time
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gio, GLib
+from gi.repository import Gtk, Gdk, Gio, GLib
 from .client import Client, UserError, bytes_text
 from .ui import Page, VIEWS, menu
 from .tabs import Window
@@ -154,11 +154,27 @@ class Session(Actions):
     def host(self):
         return self.win.host if self.win else None
 
+    def _load_view(self):
+        page = self.win
+        layout, widths = preferences.load_view(self.options.provider)
+        # Restoring a layout or fitting it to the window must not rewrite it.
+        page.on_layout_change = page.columns.on_change = lambda *_: None
+        page.columns.set_widths(widths or page.columns.DEFAULT)
+        page.set_layout(layout)
+        page.on_layout_change = page.columns.on_change = self._save_view
+
+    def _save_view(self, *_):
+        try:
+            preferences.save_view(self.options.provider, self.win.layout, self.win.columns.widths)
+        except OSError as exc:
+            diagnostics.record("save-view", exc)
+
     def present_window(self, target=None, separate=False):
         if self.exiting:
             return
         if not self.win:
             self.win = Page(self)
+            self._load_view()
         host = self.host
         if host is None:
             if not separate:
@@ -336,7 +352,11 @@ class Session(Actions):
                 100, self._rotate_tray, themes.busy_frames(self.theme, self.dark),
                 priority=GLib.PRIORITY_LOW,
             )
-        entries = [("Open Gclsync", self.show_workspace), ("Services", self.service_entries()), None]
+        entries = [("Open Gclsync", self.show_workspace)]
+        # Some indicators reserve primary activation for their menu.
+        if isinstance(self.tray, Indicator):
+            entries.append(("Minimise or maximise all windows", self.toggle_windows))
+        entries += [("Services", self.service_entries()), None]
         if len(sessions) == 1:
             entries += self._service_actions()
         else:
@@ -989,14 +1009,45 @@ class Gclsync(Gtk.Application, Session):
 
     def preferred_window(self):
         windows = [w for w in self.get_windows() if isinstance(w, Window) and w.current]
-        return next((w for w in windows if w.get_visible()), windows[0] if windows else None)
+        visible = [w for w in windows if w.get_visible()]
+        if not visible:
+            return windows[0] if windows else None
+        return next((w for w in visible if not w.is_minimised()), visible[0])
 
     def show_workspace(self):
         host = self.preferred_window()
         if host:
-            host.present()
+            host.reveal()
         else:
             self.present_window()
+
+    def toggle_windows(self):
+        """Toggle top-level workspaces only, without changing tabs or connection state."""
+        if self.exiting:
+            return
+        hosts = [w for w in self.get_windows() if isinstance(w, Window) and w.current]
+        if self.editing or any(w.has_dialog() for w in hosts):
+            # Do not bury a modal prompt behind a maximised parent.
+            for dialog in Gtk.Window.list_toplevels():
+                if dialog.get_visible() and dialog.get_modal():
+                    dialog.present_with_time(Gtk.get_current_event_time())
+                    return
+            self.show_workspace()
+            return
+        if not hosts:
+            self.present_window()
+            if self.host:
+                self.host.maximize()
+            return
+        if any(w.get_visible() and not w.is_minimised() for w in hosts):
+            for host in hosts:
+                if host.get_visible() and not host.is_minimised():
+                    host.iconify()
+        else:
+            # Gtk.Application returns the most recently focused window first.
+            for host in reversed(hosts):
+                host.maximize()
+                host.reveal()
 
     def open_service(self, key, *, target=None, separate=False):
         if self.exiting or self.editing or key not in preferences.PROVIDERS:
@@ -1019,7 +1070,10 @@ class Gclsync(Gtk.Application, Session):
         self.default_provider = default
         for session in self.sessions:
             key = options.provider if session is source else session.options.provider
+            changed = key != session.options.provider
             session.options = replace(options, provider=key)
+            if changed and session.win:
+                session._load_view()
             if session.invalid_settings:
                 session.invalid_settings = False
                 session.error = ""
@@ -1043,6 +1097,10 @@ class Gclsync(Gtk.Application, Session):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
+        # Python's module launcher can otherwise identify every X11 window
+        # as "__main__.py", defeating the desktop's launcher/icon match.
+        if hasattr(Gdk.Display.get_default(), "get_xdisplay"):
+            Gdk.set_program_class(self.get_application_id())
         self.hold()
         self._signal_handlers = [
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, self._on_terminate)

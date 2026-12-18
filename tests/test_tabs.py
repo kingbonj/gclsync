@@ -2,6 +2,7 @@
 """GTK tab ownership, detach, focus and close behaviour with no cloud clients."""
 
 import os
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -15,15 +16,18 @@ class TabTests(unittest.TestCase):
             import gi
 
             gi.require_version("Gtk", "3.0")
-            from gi.repository import Gtk, Gio, GLib
+            from gi.repository import Gtk, GLib
         except (ImportError, ValueError):
             raise unittest.SkipTest("GTK 3 unavailable")
         if not Gtk.init_check()[0]:
             raise unittest.SkipTest("GTK cannot open this display")
         # Use an isolated, non-unique GTK application, without a tray service,
         # production bus name, profile, file monitors or cloud connections.
-        cls.owner = Gtk.Application.new(None, Gio.ApplicationFlags.NON_UNIQUE)
-        cls.owner.register(None)
+        if __package__:
+            from .gtk_fixture import gtk_application
+        else:
+            from gtk_fixture import gtk_application
+        cls.owner = gtk_application()
         cls.context = GLib.MainContext.default()
 
     def setUp(self):
@@ -31,6 +35,11 @@ class TabTests(unittest.TestCase):
         from gclsync_app.preferences import Options
         from gclsync_app.tabs import Window
 
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        config = patch.dict(os.environ, XDG_CONFIG_HOME=folder.name)
+        config.start()
+        self.addCleanup(config.stop)
         app = self.owner
         app.panel = SimpleNamespace(available=False)
         app.sessions = []
@@ -88,6 +97,89 @@ class TabTests(unittest.TestCase):
         self.assertTrue(book.get_tab_detachable(page))
         self.assertTrue(book.get_tab_reorderable(page))
         self.assertEqual(page.query.get_text(), "keep these search terms")
+
+    def test_detaching_from_managed_windows_uses_normal_restore_size(self):
+        from gi.repository import Gdk
+
+        for state in (Gdk.WindowState.MAXIMIZED, Gdk.WindowState.TILED, Gdk.WindowState.FULLSCREEN):
+            with self.subTest(state=state), patch.object(self.home, "_state", return_value=state), \
+                    patch.object(self.home, "get_size", return_value=(1536, 749)):
+                child = self.home._new_host()
+                self.assertEqual(tuple(child.get_default_size()), (990, 675))
+                child.destroy()
+        with patch.object(self.home, "_state", return_value=0), \
+                patch.object(self.home, "get_size", return_value=(932, 591)):
+            child = self.home._new_host()
+            self.assertEqual(tuple(child.get_default_size()), (932, 591))
+            child.destroy()
+
+    def test_restore_iconified_tab_without_hiding_other_services(self):
+        from gi.repository import Gdk
+        from gclsync_app.app import Gclsync
+
+        self.home.move_page(self.second.win)
+        other = self.second.host
+        with (
+            patch.object(other, "_state", return_value=Gdk.WindowState.ICONIFIED),
+            patch.object(other, "deiconify") as restore,
+            patch.object(other, "present_with_time") as present,
+            patch.object(self.owner, "get_windows", return_value=[other, self.home]),
+        ):
+            self.assertIs(Gclsync.preferred_window(self.owner), self.home)
+            self.second.present_window()
+            restore.assert_called_once()
+            present.assert_called_once()
+            self.assertTrue(self.home.get_visible())
+            self.assertIs(self.home.current, self.first.win)
+            self.assertIs(other.current, self.second.win)
+
+    def test_tray_minimises_then_maximises_each_host_once_without_switching_tabs(self):
+        from gclsync_app.app import Gclsync
+        from contextlib import ExitStack
+
+        self.home.move_page(self.second.win)
+        other = self.second.host
+        self.first.connected = self.second.connected = self.first.busy = True
+        with ExitStack() as scope:
+            def watch(host, name):
+                return scope.enter_context(patch.object(host, name))
+
+            toggle = lambda: Gclsync.toggle_windows(self.owner)
+            calls = {
+                w: [watch(w, method) for method in ("iconify", "maximize", "reveal", "is_minimised")]
+                for w in (self.home, other)
+            }
+            for _, _, _, state in calls.values():
+                state.return_value = False
+            toggle()
+            for hide, expand, reveal, state in calls.values():
+                hide.assert_called_once()
+                expand.assert_not_called()
+                reveal.assert_not_called()
+                state.return_value = True
+            toggle()
+            for hide, expand, reveal, _ in calls.values():
+                hide.assert_called_once()
+                expand.assert_called_once()
+                reveal.assert_called_once()
+            self.assertIs(self.home.current, self.first.win)
+            self.assertIs(other.current, self.second.win)
+            self.assertTrue(self.first.connected and self.second.connected and self.first.busy)
+            self.assertFalse(self.first.cancel.is_set())
+
+    def test_tray_never_buries_a_modal_dialog(self):
+        from gclsync_app.app import Gclsync
+        from gi.repository import Gtk
+
+        dialog = Mock()
+        with (
+            patch.object(self.first, "_modal", 1),
+            patch.object(Gtk.Window, "list_toplevels", return_value=[dialog]),
+            patch.object(self.home, "iconify") as minimise,
+        ):
+            Gclsync.toggle_windows(self.owner)
+            dialog.present_with_time.assert_called_once()
+            minimise.assert_not_called()
 
     def test_modal_dialog_keeps_its_parent_window(self):
         host, page = self.home, self.second.win

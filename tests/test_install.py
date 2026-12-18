@@ -81,6 +81,9 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(os.access(self.launcher, os.X_OK))
         self.command("desktop-file-validate", self.menu, self.autostart)
         self.assertIn(f'Exec="{self.launcher}" --tray\n', self.autostart.read_text())
+        for entry in (self.autostart, self.menu):
+            self.assertIn(f"Icon={APP}\n", entry.read_text())
+            self.assertIn(f"StartupWMClass={APP}\n", entry.read_text())
         self.assertNotIn("MimeType=", self.autostart.read_text())
         self.assertIn(f'Exec="{self.launcher}" %F\n', self.menu.read_text())
         self.assertTrue((self.data / f"icons/hicolor/scalable/apps/{APP}.svg").is_file())
@@ -116,6 +119,22 @@ class DesktopTests(unittest.TestCase):
         self.assertNotIn(f"{APP}.desktop", self.command("gio", "mime", MIME, check=False).stdout)
         self.assertEqual(offline.read_text(), "keep this")
         self.assertEqual(defaults.read_text(), "[Default Applications]\ntext/plain=unrelated.desktop;\n")
+
+    @unittest.skipUnless(shutil.which("gtk-update-icon-cache"), "requires GTK icon cache utility")
+    def test_existing_icon_cache_includes_new_launcher_and_drops_it_on_uninstall(self):
+        icons = self.data / "icons/hicolor"
+        seed = icons / "scalable/apps/other-app.svg"
+        seed.parent.mkdir(parents=True)
+        seed.write_bytes((self.src / "gclsync_app/icons/gclsync.svg").read_bytes())
+        self.command("gtk-update-icon-cache", "-f", "-t", icons)
+        cache = icons / "icon-theme.cache"
+        self.assertNotIn(APP.encode(), cache.read_bytes())
+        self.setup_command()
+        self.assertIn(APP.encode(), cache.read_bytes())
+        self.setup_command("uninstall")
+        self.assertNotIn(APP.encode(), cache.read_bytes())
+        self.assertIn(b"other-app", cache.read_bytes())
+        self.assertTrue(seed.is_file())
 
     def test_update_and_launcher_import_path(self):
         self.env.pop("XDG_CONFIG_HOME")

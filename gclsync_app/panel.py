@@ -90,7 +90,7 @@ class Panel:
 
                 tray = XApp.StatusIcon()
                 tray.set_name("Gclsync")
-                tray.connect("activate", lambda *_: self.app.show_workspace())
+                tray.connect("activate", lambda *_: self.app.toggle_windows())
                 tray.connect("state-changed", self._changed)
                 self._attach(tray, xapp=True)
                 return
@@ -162,7 +162,7 @@ class Panel:
         if self.closed or self.app.tray or not hasattr(Gdk.Display.get_default(), "get_xdisplay"):
             return
         tray = Gtk.StatusIcon()
-        tray.connect("activate", lambda *_: self.app.show_workspace())
+        tray.connect("activate", lambda *_: self.app.toggle_windows())
         tray.connect(
             "popup-menu",
             lambda icon, button, ts: self.app.tray_menu.popup(

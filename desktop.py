@@ -53,6 +53,7 @@ def desktop(launcher, tray=False):
         "Comment=Browse Google Drive, OneDrive, Dropbox or Nextcloud and manage offline files",
         f'Exec="{exe}" ' + ("--tray" if tray else "%F"),
         f"Icon={APP}",
+        f"StartupWMClass={APP}",
         "Terminal=false",
     ]
     if not tray:
@@ -275,6 +276,15 @@ def main(install):
     if not install:
         manifest.unlink()
         lib.rmdir()
+    # The desktop may already have cached hicolor before we added the
+    # scalable icons. Refresh this user's cache on both install and removal.
+    hicolor = data / "icons/hicolor"
+    if hicolor.is_dir() and not hicolor.is_symlink():
+        updater = shutil.which("gtk-update-icon-cache")
+        if updater and (hicolor / "icon-theme.cache").exists():
+            subprocess.run([updater, "--force", "--ignore-theme-index", str(hicolor)], check=True)
+        else:
+            os.utime(hicolor, None)
     for command, directory in caches:
         if directory.is_dir():
             subprocess.run([command, str(directory)], check=True)

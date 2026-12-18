@@ -2,11 +2,13 @@
 """GTK 3 window and tray surfaces. All methods here run on the desktop thread."""
 
 from datetime import datetime
+from itertools import islice
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk, Pango
+from gi.repository import Gtk, Gdk, GLib, Pango
 from . import themes, drops
+from .file_views import FileColumns
 from .client import FOLDER, SHORTCUT, bytes_text
 
 VIEWS = {
@@ -97,7 +99,7 @@ def menu(entries):
     return result
 
 
-def file_icon(f):
+def file_icon(f, size=18):
     mt = f.get("mimeType", "")
     if mt == FOLDER:
         g, c = "folder-symbolic", "folder"
@@ -113,7 +115,7 @@ def file_icon(f):
         g, c = "media-playback-start-symbolic", "media"
     else:
         g, c = "text-x-generic-symbolic", "note"
-    return style(icon(g, 18), "glyph", c)
+    return style(icon(g, size), "glyph", c)
 
 
 def date_text(raw):
@@ -164,8 +166,13 @@ class Page(Gtk.Box):
         add(self.controls, self.power)
         self.controls.show_all()
         body = add(self, box(), True)
-        side = add(body, box(True, 3, "gs-side"))
+        sidebar = add(body, Gtk.ScrolledWindow())
+        sidebar.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sidebar.set_shadow_type(Gtk.ShadowType.NONE)
+        sidebar.set_min_content_width(204)
+        side = box(True, 3, "gs-side")
         side.set_size_request(204, -1)
+        sidebar.add(side)
         for title, keys in [
             ("GOOGLE DRIVE", ["folder", "shared", "drives", "recent", "starred", "trash"]),
             ("ON THIS DEVICE", ["offline", "activity"]),
@@ -294,6 +301,11 @@ class Page(Gtk.Box):
         self.refresh = add(
             line, button("", self.a.refresh, "view-refresh-symbolic", "flat", "Sync and refresh")
         )
+        self.layout = "list"
+        self.on_layout_change = lambda layout: None
+        self.view_switch = add(line, box(css="view-switch"))
+        self.list_button = self._layout_button("list", "List view", "view-list-symbolic")
+        self.grid_button = self._layout_button("grid", "Grid view", "view-grid-symbolic", self.list_button)
         self.nemo = add(line, button("Open in file manager", self.a.open_nemo, "folder-open-symbolic"))
         self.new = add(line, button("New", None, "list-add-symbolic", "primary"))
         self.new.connect("clicked", lambda w: self.show_menu(w, self.a.new_actions()))
@@ -303,15 +315,9 @@ class Page(Gtk.Box):
         self.query.set_placeholder_text("Search filenames in Google Drive and press Enter")
         self.query.connect("activate", lambda w: self.a.search(w.get_text().strip()))
         self.query.connect("stop-search", lambda w: self.toggle_search())
-        self.headers = add(pane, box(gap=14, css="tablehead"))
-        add(self.headers, label("Name"), True)
-        self.header_labels = []
-        for text, width in [("Availability", 148), ("Modified", 106), ("Size", 76), ("", 32)]:
-            l = add(self.headers, label(text))
-            l.set_size_request(width, -1)
-            self.header_labels.append(l)
         overlay = add(pane, Gtk.Overlay(), True)
         self.listpane = Gtk.Stack()
+        self.listpane.set_homogeneous(False)
         overlay.add(self.listpane)
         self.drop_hint = label("", "drop-hint", True, align=0.5)
         self.drop_hint.set_valign(Gtk.Align.END)
@@ -321,16 +327,41 @@ class Page(Gtk.Box):
         self.drop_hint.set_no_show_all(True)
         overlay.add_overlay(self.drop_hint)
         overlay.set_overlay_pass_through(self.drop_hint, True)
-        scroll = Gtk.ScrolledWindow()
+        # Keep the header and rows on the same horizontal adjustment.
+        # Very wide custom columns should scroll instead of widening the window.
+        table = Gtk.ScrolledWindow()
+        table.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.listpane.add_named(table, "list")
+        table_body = box(True)
+        table.add(table_body)
+        self.columns = FileColumns()
+        self.headers = add(table_body, self.columns.bar)
+        self.scroll = scroll = add(table_body, Gtk.ScrolledWindow(), True)
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.listpane.add_named(scroll, "list")
-        self.scroll = scroll
         self.rows = style(Gtk.ListBox(), "filelist")
         self.rows.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.rows.set_activate_on_single_click(False)
         self.rows.connect("row-activated", self._activate)
         self.rows.connect("popup-menu", self._keyboard_menu)
         scroll.add(self.rows)
+        # GTK can reserve space for non-overlay scrollbars on some desktops.
+        self._header_pending = False
+        self.rows.connect("size-allocate", self._align_header)
+        self.grid_scroll = Gtk.ScrolledWindow()
+        self.grid_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.listpane.add_named(self.grid_scroll, "grid")
+        self.grid = style(Gtk.FlowBox(), "filegrid")
+        self.grid.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.grid.set_activate_on_single_click(False)
+        self.grid.set_homogeneous(True)
+        self.grid.set_min_children_per_line(1)
+        self.grid.set_max_children_per_line(24)
+        self.grid.set_column_spacing(10)
+        self.grid.set_row_spacing(10)
+        self.grid.set_valign(Gtk.Align.START)
+        self.grid.connect("child-activated", self._activate)
+        self.grid.connect("popup-menu", self._keyboard_menu)
+        self.grid_scroll.add(self.grid)
         empty = box(True, 10)
         empty.set_valign(Gtk.Align.CENTER)
         empty.set_halign(Gtk.Align.CENTER)
@@ -342,6 +373,56 @@ class Page(Gtk.Box):
         self.pages.add_named(pane, "files")
         drops.enable_uploads(self)
         self.limit = 120
+
+    def _align_header(self, rows, allocation):
+        gap = max(0, self.scroll.get_allocated_width() - allocation.width)
+        if not self._header_pending and gap != self.headers.get_margin_end():
+            # Parent allocations are still in progress. GTK may discard a
+            # synchronous resize, so coalesce the updates after this frame.
+            self._header_pending = True
+            GLib.idle_add(self._apply_header_gap)
+
+    def _apply_header_gap(self):
+        self._header_pending = False
+        if self.rows.get_mapped():
+            gap = self.scroll.get_allocated_width() - self.rows.get_allocated_width()
+            self.headers.set_margin_end(max(0, gap))
+        return GLib.SOURCE_REMOVE
+
+    def _layout_button(self, name, tip, glyph, group=None):
+        button = add(self.view_switch, style(Gtk.RadioButton.new_from_widget(group), "view-toggle"))
+        button.set_mode(False)
+        button.add(icon(glyph, 17))
+        button.get_accessible().set_name(tip)
+        button.set_tooltip_text(tip)
+        button.connect("toggled", lambda w: self.set_layout(name) if w.get_active() else None)
+        return button
+
+    def set_layout(self, name):
+        if name not in ("list", "grid") or name == self.layout:
+            return
+        self.layout = name
+        (self.grid_button if name == "grid" else self.list_button).set_active(True)
+        if self.a.view not in ("home", "activity"):
+            self.render(keep=True)
+        self.on_layout_change(name)
+
+    def drop_row(self, x, y):
+        """Hit-test the visible file, accounting for scrolling on both axes."""
+        mode = self.listpane.get_visible_child_name()
+        if mode not in ("list", "grid"):
+            return None
+        child = self.grid if mode == "grid" else self.rows
+        pos = self.listpane.translate_coordinates(child, x, y)
+        if not pos or min(pos) < 0:
+            return None
+        if mode == "grid":
+            return self.grid.get_child_at_pos(*pos)
+        # The fixed header may overlap a row that is scrolled out of view.
+        viewport = self.listpane.translate_coordinates(self.scroll, x, y)
+        if not viewport or viewport[1] < 0 or viewport[1] >= self.scroll.get_allocated_height():
+            return None
+        return self.rows.get_row_at_y(pos[1])
 
     def _toggle(self, *_):
         if not self._changing:
@@ -369,42 +450,92 @@ class Page(Gtk.Box):
         if getattr(row, "item", None):
             self.a.open_item(row.item)
 
+    def _select(self, child):
+        if isinstance(child, Gtk.FlowBoxChild):
+            self.grid.select_child(child)
+        else:
+            self.rows.select_row(child)
+
+    def _selected(self):
+        if self.listpane.get_visible_child_name() == "grid":
+            children = self.grid.get_selected_children()
+            return children[0] if children else None
+        return self.rows.get_selected_row()
+
     def _context(self, row, event):
         if event.button == 3:
-            self.rows.select_row(row)
+            self._select(row)
             self.show_menu(row, self.a.file_actions(row.item), event)
             return True
         return False
 
     def _keyboard_menu(self, *_):
-        row = self.rows.get_selected_row()
+        row = self._selected()
         if row and getattr(row, "item", None):
             self.show_menu(row, self.a.file_actions(row.item))
             return True
         return False
 
     def _file_row(self, f):
-        a = self.a
-        row = Gtk.ListBoxRow()
+        grid = self.layout == "grid"
+        row = Gtk.FlowBoxChild() if grid else Gtk.ListBoxRow()
         row.item = f
         row.connect("button-press-event", self._context)
-        # GtkListBoxRow has no input window of its own. Give GTK a real drag source.
+        # Both layouts need a real GTK input window for X11 direct save.
         source = Gtk.EventBox()
         row.add(source)
-        line = box(gap=14)
-        source.add(line)
         drops.enable_download(self, source, f)
-        line.set_margin_start(14)
-        line.set_margin_end(14)
-        line.set_margin_top(8)
-        line.set_margin_bottom(8)
-        title = add(line, box(gap=10), True)
-        add(title, file_icon(f))
-        title_text = add(title, label(f["name"], None, True), True)
+        line = box(grid, 7 if grid else FileColumns.GAP)
+        source.add(line)
+        title_text = label(f["name"], None, True, 0.5 if grid else 0)
+        title_text.set_single_line_mode(True)
         title_text.set_tooltip_text(f.get("path") or f["name"])
-        if f.get("starred"):
-            add(title, icon("starred-symbolic", 15))
-        pin = a.pins.get(f["id"])
+        more = button("", None, "view-more-symbolic", "flat", "Actions for " + f["name"])
+        more.connect("clicked", lambda w: self.show_menu(w, self.a.file_actions(f)))
+        if grid:
+            line.set_size_request(136, -1)
+            top = add(line, Gtk.Overlay())
+            glyph = file_icon(f, 35)
+            glyph.set_halign(Gtk.Align.CENTER)
+            top.add(glyph)
+            # Keep arrow keys on the tile grid. The Menu key and Shift+F10
+            # open the same actions without a second stop inside each tile.
+            more.set_can_focus(False)
+            more.set_halign(Gtk.Align.END)
+            more.set_valign(Gtk.Align.START)
+            top.add_overlay(more)
+            if f.get("starred"):
+                star = style(icon("starred-symbolic", 15), "accent")
+                star.set_halign(Gtk.Align.START)
+                star.set_valign(Gtk.Align.START)
+                top.add_overlay(star)
+            # Two centred lines keep ordinary filenames and their extensions
+            # readable. Long names are still available in the tooltip.
+            title_text.set_single_line_mode(False)
+            title_text.set_text(f["name"].replace("\n", " ").replace("\r", " "))
+            title_text.set_line_wrap(True)
+            title_text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            title_text.set_justify(Gtk.Justification.CENTER)
+            title_text.set_max_width_chars(12)
+            title_text.set_lines(2)
+            add(line, style(title_text, "strong"), True)
+            details = [f.get("path") or f["name"]]
+            if f.get("modifiedTime"):
+                details.append(date_text(f["modifiedTime"]))
+            if f.get("size") is not None:
+                details.append(bytes_text(f["size"]))
+            source.set_tooltip_text("\n".join(details))
+        else:
+            line.set_margin_start(14)
+            line.set_margin_end(14)
+            line.set_margin_top(8)
+            line.set_margin_bottom(8)
+            title = add(line, box(gap=10), True)
+            add(title, file_icon(f))
+            add(title, title_text, True)
+            if f.get("starred"):
+                add(title, icon("starred-symbolic", 15))
+        pin = self.a.pins.get(f["id"])
         status = pin["status"] if pin else "Online only"
         error = status.startswith(("Conflict", "Error"))
         glyph = (
@@ -415,21 +546,28 @@ class Page(Gtk.Box):
         if not Gtk.IconTheme.get_default().has_icon(glyph):
             glyph = "network-server-symbolic"
         flag = add(line, box(gap=6))
-        flag.set_size_request(148, -1)
         add(flag, style(icon(glyph, 15), "danger" if error else ("good" if pin else "accent")))
         flagtext = add(flag, label(status, "muted", True), True)
         flagtext.set_tooltip_text(status)
-        if a.view != "offline":
-            for v, width in [
-                (date_text(f.get("modifiedTime", "")), 106),
-                (bytes_text(f.get("size")), 76),
-            ]:
-                l = add(line, label(v, "number", True))
-                l.set_size_request(width, -1)
-        more = add(line, button("", None, "view-more-symbolic", "flat", "Actions for " + f["name"]))
-        more.set_size_request(32, -1)
-        more.connect("clicked", lambda w: self.show_menu(w, a.file_actions(f)))
+        if grid:
+            flag.set_halign(Gtk.Align.CENTER)
+            flagtext.set_max_width_chars(14)
+        else:
+            row.cells = [title, flag]
+            if self.a.view != "offline":
+                for value in (date_text(f.get("modifiedTime", "")), bytes_text(f.get("size"))):
+                    cell = add(line, label(value, "number", True))
+                    cell.set_tooltip_text(value)
+                    row.cells.append(cell)
+            more.set_size_request(32, -1)
+            add(line, more)
+            self.columns.bind_row(row.cells, more)
         return row
+
+    def _clear_files(self):
+        for container in (self.rows, self.grid):
+            for child in container.get_children():
+                child.destroy()
 
     def _activity_row(self, event):
         when, kind, text = event
@@ -451,9 +589,58 @@ class Page(Gtk.Box):
         add(line, label(when, "muted"))
         return row
 
+    def _data(self):
+        if self.a.view == "activity":
+            return self.a.events
+        if self.a.view == "offline":
+            return self.a.pins.values()
+        return self.a.items
+
     def _more(self):
+        container = self.listpane.get_visible_child_name()
+        rows = self.grid if container == "grid" else self.rows
+        rows.get_children()[-1].destroy()
+        start = self.limit
         self.limit += 120
-        self.render(True)
+        # Retain existing widgets, drag sources and the user's scroll position.
+        self._append_rows(self._data(), start=start)
+
+    def _append_rows(self, data, start=0, previous=None):
+        log = self.a.view == "activity"
+        grid = not log and self.layout == "grid"
+        container = self.grid if grid else self.rows
+        restore = None
+        for item in islice(data, start, self.limit):
+            child = self._activity_row(item) if log else self._file_row(item)
+            container.add(child)
+            if (previous is not None and item is previous) or (start and restore is None):
+                restore = child
+        if len(data) > self.limit:
+            extra = Gtk.FlowBoxChild() if grid else Gtk.ListBoxRow()
+            extra.item = None
+            extra.add(button("Show more", self._more))
+            container.add(extra)
+        container.show_all()
+        self.listpane.set_visible_child_name("grid" if grid else "list")
+        if restore:
+            self._select(restore)
+            restore.grab_focus()
+            self._reveal(restore, self.grid_scroll if grid else self.scroll)
+
+    def _reveal(self, child, scroller):
+        # At focus time newly created tiles don't have their final positions.
+        # Clamp once after the first layout, preserving any intervening selection.
+        def scroll():
+            if child.get_mapped() and self._selected() is child:
+                top = child.translate_coordinates(child.get_parent(), 0, 0)[1]
+                scroller.get_vadjustment().clamp_page(top, top + child.get_allocated_height())
+            return GLib.SOURCE_REMOVE
+
+        def allocated(widget, allocation):
+            widget.disconnect(handler)
+            GLib.idle_add(scroll)
+
+        handler = child.connect_after("size-allocate", allocated)
 
     def render(self, keep=False):
         a = self.a
@@ -496,8 +683,7 @@ class Page(Gtk.Box):
             text = "Connect " + ("Drive" if google else a.options.label)
             self.start.get_child().get_children()[-1].set_text(text)
             self.start.get_accessible().set_name(text)
-            for c in self.rows.get_children():
-                c.destroy()
+            self._clear_files()
             self._popup = None
             self.title_text.set_text("")
             self.pages.set_visible_child_name("home")
@@ -517,22 +703,19 @@ class Page(Gtk.Box):
         self.nemo.set_visible(
             (off and a.folder is not None) or (a.connected and not log and a.view != "trash")
         )
-        self.headers.set_visible(not log)
-        for i in (1, 2):
-            self.header_labels[i].set_visible(not off)
+        grid = not log and self.layout == "grid"
+        self.view_switch.set_visible(not log)
+        self.headers.set_visible(not log and not grid)
+        self.columns.set_offline(off)
         if not keep:
             self.limit = 120
-            self.scroll.get_vadjustment().set_value(0)
-        for c in self.rows.get_children():
-            c.destroy()
-        data = a.events if log else list(a.pins.values()) if off else a.items
+            for scroller in (self.scroll, self.grid_scroll):
+                scroller.get_vadjustment().set_value(0)
+        previous = getattr(self._selected(), "item", None) if keep else None
+        self._clear_files()
+        data = self._data()
         if data:
-            for item in list(data)[: self.limit]:
-                self.rows.add(self._activity_row(item) if log else self._file_row(item))
-            if len(data) > self.limit:
-                self.rows.add(button("Show more", self._more))
-            self.rows.show_all()
-            self.listpane.set_visible_child_name("list")
+            self._append_rows(data, previous=previous)
         else:
             title, detail = ("Nothing here yet", "Drop files here or use New to upload.")
             if off:
@@ -616,6 +799,8 @@ class Page(Gtk.Box):
             self.nemo,
             self.search,
             self.rows,
+            self.grid,
+            self.view_switch,
             self.account,
             self.query,
             *self.nav.values(),

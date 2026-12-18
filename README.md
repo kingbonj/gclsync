@@ -14,7 +14,7 @@
   <a href="docs/testing.md">Testing</a>
 </p>
 
-**0.6.2 source preview.** This checkout adds OneDrive, detachable tabs and separate windows. It also improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
+**0.6.3 source preview.** This checkout adds OneDrive, detachable tabs, grid view and resizable columns. It also improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
 
 Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
@@ -40,10 +40,16 @@ Drag a service tab to reorder it, drop it on the desktop to give it a window of 
 
 *Simulated accounts on Cinnamon. [See both layouts](docs/screenshots.md#tabs-and-windows) · [Keyboard shortcuts and tab controls](docs/guide.md#tabs-and-windows)*
 
+## List and grid views
+
+Switch views beside Refresh or drag a column divider to resize it. Each service remembers its own layout. Grid view uses local icons, so browsing never downloads previews. On Cinnamon, left-click the cloud in the tray to minimise all Gclsync windows and click again to maximise them.
+
+[![Grid view with two folders and six online files](docs/screenshots/grid-view.png)](docs/guide.md#file-views-and-column-widths)
+
 ## How it works
 
 - **Connect manually.** Use the window or panel menu to enable or disable a service. Google Drive supports [browser sign-in](docs/guide.md#google-sign-in-without-gnome) or an existing GNOME Online Accounts login.
-- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop local files into the cloud list or onto a folder. Drag out to compatible X11 destinations or choose **Save a copy** on Wayland. Both actions preserve the original.
+- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop local files into either view or onto a folder. Drag out to compatible X11 destinations or choose **Save a copy** on Wayland. Both actions preserve the original.
 - **Browse in your file manager.** Use Dolphin, GNOME Files, Nemo, Thunar or another default directory handler. Double-click a folder to load its contents. Gclsync installs no file manager extension and creates no cloud mount.
 - **[Choose offline copies](docs/guide.md#offline-files-and-recovery).** Browse listings without downloading files. Choose **Save a copy** for a one-time download or **Available offline** to keep a file in sync. Confirming an entire folder includes subfolders and future additions.
 - **[Edit offline](docs/guide.md#editing-offline-files).** Save changes locally and reconnect to sync them. If both copies changed, review the conflict and recover your edits separately.

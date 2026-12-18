@@ -102,9 +102,8 @@ def enable_uploads(window):
             return None
         if not pane.drag_dest_find_target(context, None):
             return None
-        if pane.get_visible_child_name() == "list":
-            pos = pane.translate_coordinates(window.rows, x, y)
-            row = window.rows.get_row_at_y(pos[1]) if pos else None
+        if pane.get_visible_child_name() in ("list", "grid"):
+            row = window.drop_row(x, y)
             f = getattr(row, "item", None)
             if f and f.get("mimeType") == FOLDER:
                 if f.get("trashed") or f.get("capabilities", {}).get("canAddChildren") is False:

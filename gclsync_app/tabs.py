@@ -12,7 +12,7 @@ class Window(Gtk.ApplicationWindow):
         self.set_default_size(990, 675)
         self.set_size_request(850, 510)
         self.set_position(Gtk.WindowPosition.CENTER)
-        style(self, "gs-window")
+        style(self, "gs-window", "gs-workspace")
         header = style(Gtk.HeaderBar(show_close_button=True), "gs-bar")
         # Each page brings its own brand, settings and connect controls.
         # Keep the native title available to the desktop's window switcher.
@@ -91,9 +91,25 @@ class Window(Gtk.ApplicationWindow):
             self.destroy()
         return GLib.SOURCE_REMOVE
 
+    def _state(self):
+        native = self.get_window()
+        return native.get_state() if native else 0
+
+    def is_minimised(self):
+        return bool(self._state() & Gdk.WindowState.ICONIFIED)
+
+    def reveal(self):
+        if self.is_minimised():
+            self.deiconify()
+        self.present_with_time(Gtk.get_current_event_time())
+
     def _new_host(self, position=None):
         host = Window(self.owner)
-        host.set_default_size(*self.get_size())
+        # A maximised or tiled allocation belongs to the window manager.
+        # Copying it into a new normal window breaks its restore geometry.
+        managed = Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN | Gdk.WindowState.TILED
+        if not self._state() & managed:
+            host.set_default_size(*self.get_size())
         if position is not None:
             host.set_position(Gtk.WindowPosition.NONE)
             host.move(*position)
@@ -103,6 +119,8 @@ class Window(Gtk.ApplicationWindow):
         if self.has_dialog() or self.owner.exiting:
             return None
         if book.get_n_pages() == 1:
+            if self.is_maximized():
+                self.unmaximize()
             self.move(x, y)
             return None
         host = self._new_host((x, y))
@@ -115,7 +133,7 @@ class Window(Gtk.ApplicationWindow):
     def focus_page(self, page):
         if page.host is self:
             self.notebook.set_current_page(self.notebook.page_num(page))
-            self.present()
+            self.reveal()
 
     def move_page(self, page, target=None):
         """Menu and keyboard alternative for desktops that intercept drops."""

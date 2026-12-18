@@ -14,10 +14,10 @@ For other distributions, follow [the per-user source instructions](#per-user-ins
 
 ### Debian package
 
-Use the 0.6.2 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
+Use the 0.6.3 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
 
 ```sh
-sha256sum -c gclsync_0.6.2_all.deb.sha256 && sudo apt install ./gclsync_0.6.2_all.deb
+sha256sum -c gclsync_0.6.3_all.deb.sha256 && sudo apt install ./gclsync_0.6.3_all.deb
 ```
 
 Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
@@ -100,6 +100,18 @@ If your desktop intercepts the drag, open **Services → Move tab to new window*
 
 **Hiding a tab keeps its connection and transfers running.** Select the service again in **Services** or the tray to bring it back. To disconnect just that service, use its switch. Closing the last visible window without a tray quits Gclsync, with a prompt if a service is connected or working.
 
+### Switching all windows from the tray
+
+On Cinnamon and other panels with direct activation, left-click the Gclsync cloud to minimise all open Gclsync windows. Click again to maximise them together. Right-click opens the menu. **Open Gclsync** brings one window forward without switching tabs. Transfers keep running, and a pending confirmation stays in front. If your panel reserves left-click for a menu, choose **Minimise or maximise all windows** there.
+
+## File views and column widths
+
+Use the **List view** and **Grid view** buttons beside Refresh. Grid view uses local file-type icons and the same online metadata as List view. Switching views preserves the selection and makes no download requests. Double-click a file or folder to open it. Right-click, press the menu key or use the three-dot button for actions.
+
+Drag a divider between column names to adjust the widths on either side. With a divider focused, use **Left** or **Right** for eight-pixel steps, or hold **Shift** for one pixel. Double-click a divider, press **Home** on it or use the reset arrow to restore all widths. Wide columns scroll horizontally with their header.
+
+Each service remembers its view and widths in a separate `view-<service>.json` beside `settings.json`. Moving a tab to another window keeps these choices. Offline files use fewer columns. Activity always uses a list.
+
 ## Google sign-in without GNOME
 
 On Cinnamon, KDE Plasma or Xfce, you can add Google with a standalone GNOME Online Accounts frontend such as `gnome-online-accounts-gtk`. This uses the same account service as GNOME Settings. Your GNOME account needs Drive permission. Some distributions omit it from the Google consent screen. You can leave **Files** switched off to avoid a separate Drive device.
@@ -131,7 +143,7 @@ During transfers, sync and file operations, the four-colour arrow in the panel t
 
 Panels control the icon size and whether hover text appears. The AppIndicator menu repeats the current status for panels that hide tooltips. The app uses bundled vector frames and removes the animation timer when work stops. The window and launcher logos stay still.
 
-Choose **Open Gclsync** in the tray menu, or click the icon on panels that support direct activation. The menu can connect, disconnect, open local folders, sync, cancel, retry or quit. While idle, Gclsync runs no periodic remote checks, token-refresh timer or background sync loop. HTTP pools are released after each operation. File monitors exist only for offline copies while connected.
+Choose **Open Gclsync** in the tray menu to bring a window forward. The menu can connect, disconnect, open local folders, sync, cancel, retry or quit. While idle, Gclsync runs no periodic remote checks, token-refresh timer or background sync loop. HTTP pools are released after each operation. File monitors exist only for offline copies while connected.
 
 ## Browse with your file manager
 
