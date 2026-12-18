@@ -80,7 +80,8 @@ def run(snapshot=lambda *a: None, actual_nemo=False):
         def steps():
             yield 450
             assert a.tray and a.use_xapp and not a.win
-            assert not a.connected and not a._monitors and not a._timeout
+            assert not a.connected and not a._monitors and not a._timeout and not a._rotation_source
+            assert "Disconnected" in a._last_tooltip
             assert not discover.called and not token.called and not backend.called and not base.exists()
             assert not previous.called
             before = time.process_time()
@@ -99,11 +100,24 @@ def run(snapshot=lambda *a: None, actual_nemo=False):
             click("Enable Drive")
             yield 520
             assert a.connected and a.client.api is fake and len(a.items) == 8, (a.status, a.error)
+            assert "Idle" in a._last_tooltip and "Google Drive" in a._last_tooltip
             previous.assert_called_once()
             assert fake.calls == [("list", "root")] and not a._monitors and fake.releases
             print("PASS manual enable and metadata-only listing")
             for f in a.items:
                 assert a.file_actions(f)
+            folder = next(f for f in a.items if f["mimeType"] == drive.FOLDER)
+            with patch.object(a, "_dialog", return_value=False) as confirm:
+                a.pin(folder)
+                assert confirm.call_args.kwargs["accept"] == "Keep entire folder offline"
+                assert "subfolders" in confirm.call_args.args[1]
+                a.recover(folder)
+                assert confirm.call_args.kwargs["accept"] == "Recover entire folder"
+                assert "subfolders" in confirm.call_args.args[1]
+                a.pin(fake.text)
+                assert confirm.call_args.kwargs["accept"] == "Keep offline"
+            assert not a.busy and not a.pins and fake.calls == [("list", "root")]
+            print("PASS declining folder and file transfers did not fetch any contents")
             a.local_work("pin", fake.text)
             yield 400
             assert len(a.pins) == 1 and a._monitors and not a.error, a.error
@@ -179,14 +193,21 @@ def run(snapshot=lambda *a: None, actual_nemo=False):
             # A busy worker may still be running while this generator checks progress.
             yield -400
             assert a.busy and a.total and a.win.progress.get_visible()
+            assert "Downloading Hardware manual.pdf" in a._last_tooltip and "51%" in a._last_tooltip
+            if Gtk.Settings.get_default().get_property("gtk-enable-animations"):
+                assert a._rotation_source and a._rotation_index > 0
             snapshot(a, "transfer")
             yield -12900
             assert a.waiting and a.win.cancel.get_visible() and a.win.cancel.get_sensitive()
+            assert "Waiting" in a._last_tooltip and "Hardware manual.pdf" in a._last_tooltip
+            assert not a._rotation_source
             snapshot(a, "waiting")
             click("Cancel task")
             yield 450
             assert not a.busy and not a.error and a.connected, (a.error, a.status)
+            assert not a._rotation_source
             assert a.retries and a.win.retry.get_visible()
+            assert "Idle" in a._last_tooltip and "Retry available" in a._last_tooltip
             click("Retry transfer…")
             yield 430
             assert (
@@ -197,9 +218,13 @@ def run(snapshot=lambda *a: None, actual_nemo=False):
             ), a.error
             assert any("failed" in text and kind == "error" for _, kind, text in a.events)
             snapshot(a, "failure")
+            assert "Needs attention" in a._last_tooltip and "server stopped" in a._last_tooltip, a._last_tooltip
+            assert not a._rotation_source
             a.win.retry.clicked()
             yield 340
             assert len(attempts) == 3 and not a.error and not a.retries and not a._stall_source
+            assert "Idle" in a._last_tooltip and "Retry" not in a._last_tooltip
+            assert not a._rotation_source
             print("PASS progress, cancellation, failure reporting and successful manual retry")
 
             def disconnect_during_dialog():
@@ -328,14 +353,14 @@ def run(snapshot=lambda *a: None, actual_nemo=False):
             patch.object(goa, "token_provider", return_value=lambda *args: "test") as token,
             patch.object(drive, "Drive", return_value=fake) as backend,
             patch.object(goa, "open_path", side_effect=launch),
-            patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": config}),
+            patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": config, "XDG_STATE_HOME": tmp}),
         ):
             GLib.timeout_add(100, next_step)
             GLib.timeout_add_seconds(49, timeout)
             a.run(["gclsync"])
         if failure:
             raise AssertionError("\n".join(failure))
-        assert fake.closed and not a.connected
+        assert fake.closed and not a.connected and not a._rotation_source
         print("PASS GTK desktop scenario")
 
 

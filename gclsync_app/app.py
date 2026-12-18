@@ -14,9 +14,10 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gio, GLib
-from .client import Client, UserError
+from .client import Client, UserError, bytes_text
 from .ui import Window, VIEWS, menu
-from . import preferences, themes
+from . import diagnostics, preferences, themes
+from .panel import Indicator, Panel
 from .actions import Actions
 
 
@@ -24,7 +25,8 @@ class Gclsync(Gtk.Application, Actions):
     def __init__(self, tray_only=False, client_factory=Client):
         super().__init__(application_id="org.volmar.gclsync", flags=Gio.ApplicationFlags.HANDLES_OPEN)
         self.tray_only = tray_only
-        self.win = self.tray = None
+        self.win = self.tray = self.panel = None
+        self.use_xapp = False
         self.connected = self.connecting = self.stopping = self.exiting = self.busy = False
         self.cancel = threading.Event()
         self.client = client_factory(self._progress, self.cancel)
@@ -52,6 +54,10 @@ class Gclsync(Gtk.Application, Actions):
         self._modal = 0
         self.legacy_warning = False
         self._tray_key = None
+        self._last_tooltip = None
+        self._operation = ""
+        self._rotation_source = 0
+        self._disconnect_icon_source = 0
         self._last_progress = 0
         self._stall_source = 0
         self.waiting = False
@@ -61,6 +67,7 @@ class Gclsync(Gtk.Application, Actions):
             self.options = preferences.load()
         except UserError as exc:
             self.options = preferences.Options()
+            diagnostics.record("load-settings", exc)
             self.invalid_settings = True
             self.error = str(exc)
         self.theme, self.dark = self.options.theme, self.options.dark
@@ -143,32 +150,17 @@ class Gclsync(Gtk.Application, Actions):
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", lambda *_: self.shutdown())
         self.add_action(quit_action)
-        try:
-            gi.require_version("XApp", "1.0")
-            from gi.repository import XApp
-
-            self.tray = XApp.StatusIcon()
-            self.tray.set_name("Gclsync")
-            self.tray.connect("activate", lambda *_: self.present_window())
-            self.use_xapp = True
-        except (ImportError, ValueError, AttributeError):
-            self.tray = Gtk.StatusIcon()
-            self.tray.connect("activate", lambda *_: self.present_window())
-            self.tray.connect(
-                "popup-menu",
-                lambda icon, button, ts: self.tray_menu.popup(
-                    None, None, Gtk.StatusIcon.position_menu, icon, button, ts
-                ),
-            )
-            self.use_xapp = False
-        self.update()
-        self.tray.set_visible(True)
+        self.panel = Panel(self)
+        self.panel.start()
 
     def _on_terminate(self):
         self.shutdown()
         return True
 
     def do_shutdown(self):
+        if self.panel:
+            self.panel.close()
+        self._stop_tray_timers()
         for source in self._signal_handlers:
             GLib.source_remove(source)
         Gtk.Application.do_shutdown(self)
@@ -207,10 +199,27 @@ class Gclsync(Gtk.Application, Actions):
             self.win = Window(self)
         self.win.present()
 
+    def close_window(self):
+        if self.panel and self.panel.available:
+            self.win.hide()
+        elif not self._modal and not self.exiting:
+            if self.stopping:
+                self.exiting = True
+            elif not (self.busy or self.connected) or self._dialog(
+                "Quit Gclsync?",
+                "There is no panel icon. Quitting cancels the current task and disconnects."
+                if self.busy else "There is no panel icon. Quitting stops watching offline files.",
+                accept="Quit Gclsync",
+            ):
+                self.shutdown()
+        return True
+
     @property
     def state_text(self):
         if self.stopping:
             return "Disconnecting"
+        if self.busy and self.cancel.is_set():
+            return "Cancelling"
         if self.connecting:
             return "Connecting"
         if self.busy:
@@ -219,6 +228,79 @@ class Gclsync(Gtk.Application, Actions):
             return "Needs attention"
         return "Connected" if self.connected else "Disconnected"
 
+    def _set_tray_icon(self, path):
+        if self.use_xapp or isinstance(self.tray, Indicator):
+            self.tray.set_icon_name(str(path))
+        else:
+            self.tray.set_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(str(path))))
+
+    def _tray_tooltip(self):
+        # The window footer can describe a previous result long after a job ends.
+        # Keep the current file visible even when waiting or cancelling.
+        state = self.state_text
+        provider = self.options.label
+        if self.stopping:
+            lines = [provider]
+        elif self.busy:
+            operation = self._operation or self.status
+            lines = [operation]
+            if not self.waiting and not self.cancel.is_set() and not operation.startswith(self.status):
+                lines.append(self.status)
+            if self.total > 0:
+                done = min(self.total, max(0, self.done))
+                lines.append(f"{done / self.total:.0%} · {bytes_text(done)} of {bytes_text(self.total)}")
+            elif self.done > 0:
+                lines.append(bytes_text(self.done))
+        elif self.error:
+            # Preserve both the failed operation and the reason for retry.
+            lines = self.error.rsplit(" · ", 1)
+        elif self.connected:
+            state = "Idle"
+            lines = ["Connected to " + provider]
+        else:
+            lines = [provider]
+        if self.retries and not self.busy and not self.stopping:
+            lines.append("Retry available")
+
+        def compact(text):
+            text = " ".join(text.split())
+            if not text.isprintable():
+                text = "".join(c if c.isprintable() else "�" for c in text)
+            return text if len(text) <= 64 else text[:46] + "…" + text[-17:]
+
+        return "\n".join([f"Gclsync · {state}", *(compact(line) for line in lines if line)])
+
+    def _update_tooltip(self):
+        text = self._tray_tooltip()
+        if text != self._last_tooltip:
+            # Cinnamon interprets XApp tooltips as Pango markup. GTK takes plain text.
+            self.tray.set_tooltip_text(GLib.markup_escape_text(text) if self.use_xapp else text)
+            self._last_tooltip = text
+
+    def _stop_tray_timers(self):
+        if self._rotation_source:
+            GLib.source_remove(self._rotation_source)
+            self._rotation_source = 0
+        if self._disconnect_icon_source:
+            GLib.source_remove(self._disconnect_icon_source)
+            self._disconnect_icon_source = 0
+
+    def _show_disconnect_icon(self):
+        self._disconnect_icon_source = 0
+        self._set_tray_icon(themes.tray_icon(self.theme, self.dark, "waiting"))
+        return GLib.SOURCE_REMOVE
+
+    def _rotate_tray(self, frames):
+        # A completed job can open a modal dialog with a nested GTK loop
+        # before _finish reaches its usual update().
+        if not self.busy:
+            self._rotation_source = 0
+            self.update()
+            return GLib.SOURCE_REMOVE
+        self._rotation_index = (self._rotation_index + 1) % len(frames)
+        self._set_tray_icon(frames[self._rotation_index])
+        return GLib.SOURCE_CONTINUE
+
     def update(self):
         if self.win:
             self.win.set_state()
@@ -226,7 +308,7 @@ class Gclsync(Gtk.Application, Actions):
             return
         state = (
             "waiting"
-            if self.stopping or self.waiting
+            if self.stopping or self.waiting or (self.busy and self.cancel.is_set())
             else "busy"
             if self.busy
             else "error"
@@ -235,10 +317,7 @@ class Gclsync(Gtk.Application, Actions):
             if self.connected
             else "off"
         )
-        pct = f" · {min(100, 100 * self.done / self.total):.0f}%" if self.total else ""
-        self.tray.set_tooltip_text(
-            "Gclsync · " + self.state_text + "\n" + (self.error or self.status)[:135] + pct
-        )
+        self._update_tooltip()
         key = (
             state,
             self.connected,
@@ -253,11 +332,25 @@ class Gclsync(Gtk.Application, Actions):
         if self._tray_key == key:
             return
         self._tray_key = key
-        icon_path = str(themes.tray_icon(self.theme, self.dark, state))
-        if self.use_xapp:
-            self.tray.set_icon_name(icon_path)
+        self._stop_tray_timers()
+        if self.use_xapp and self.stopping:
+            # Cinnamon loads icons asynchronously. Skip a flash of the waiting
+            # badge on fast disconnects, while updating the tooltip immediately.
+            self._disconnect_icon_source = GLib.timeout_add(80, self._show_disconnect_icon)
         else:
-            self.tray.set_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(icon_path)))
+            self._set_tray_icon(themes.tray_icon(self.theme, self.dark, state))
+        if (
+            state == "busy"
+            and (self.panel is None or self.panel.available)
+            and Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        ):
+            # Only the panel icon changes on a frame tick. Leave the menu,
+            # tooltip, transfer and window alone, even during long jobs.
+            self._rotation_index = 0
+            self._rotation_source = GLib.timeout_add(
+                100, self._rotate_tray, themes.busy_frames(self.theme, self.dark),
+                priority=GLib.PRIORITY_LOW,
+            )
         service = "Drive" if self.options.provider == "google" else self.options.label
         entries = [
             ("Open Gclsync", self.present_window),
@@ -272,7 +365,7 @@ class Gclsync(Gtk.Application, Actions):
         if self.connected:
             entries += [
                 (
-                    "Browse " + self.root_title + " in Nemo",
+                    "Browse " + self.root_title + " in file manager",
                     None if self.busy else lambda: self.open_nemo(root=True),
                 ),
                 ("Sync now", None if self.busy else self.refresh),
@@ -289,7 +382,7 @@ class Gclsync(Gtk.Application, Actions):
             ("Quit Gclsync", self.shutdown),
         ]
         self.tray_menu = menu(entries)
-        if self.use_xapp:
+        if self.use_xapp or isinstance(self.tray, Indicator):
             self.tray.set_secondary_menu(self.tray_menu)
 
     def render(self):
@@ -309,13 +402,15 @@ class Gclsync(Gtk.Application, Actions):
         self.update()
 
     def _progress(self, msg, done=0, total=0):
+        # A batch or offline sync names each file once, then provider callbacks
+        # report generic byte progress. Never throttle away a new filename.
+        msg = str(msg)
+        new_file = not (done or total) and msg.startswith(("Uploading ", "Downloading "))
         now = time.monotonic()
-        if now - self._last_progress < 0.14 and done != total:
+        if not new_file and now - self._last_progress < 0.14 and (not total or done != total):
             return
-        if now - self._last_progress < 0.14 and not total:
-            return
-        self._last_progress = now
-        GLib.idle_add(self._tick, self.serial, str(msg), int(done or 0), int(total or 0))
+        self._last_progress = 0 if new_file else now
+        GLib.idle_add(self._tick, self.serial, msg, int(done or 0), int(total or 0))
 
     def _tick(self, serial, msg, done, total):
         if self.busy and self.serial == serial and not self.stopping and not self.cancel.is_set():
@@ -323,6 +418,10 @@ class Gclsync(Gtk.Application, Actions):
             if self.waiting:
                 self.waiting = False
                 self._stall_source = GLib.timeout_add_seconds(12, self._watch_stall)
+            if msg.startswith(("Uploading ", "Downloading ")) or (
+                not (done or total) and msg.startswith(("Checking ", "Creating ", "Loading "))
+            ):
+                self._operation = msg
             self.status = msg
             self.done, self.total = done, total
             self.update()
@@ -338,6 +437,7 @@ class Gclsync(Gtk.Application, Actions):
             self._stall_source = GLib.timeout_add_seconds(12, self._watch_stall)
         self.cancel.clear()
         self._last_progress = 0
+        self._operation = title
         self.status = title
         if not quiet:
             self.error = ""
@@ -368,6 +468,7 @@ class Gclsync(Gtk.Application, Actions):
         self._stall_source = 0
         self.waiting = False
         self.busy = False
+        self._operation = ""
         self.total = self.done = 0
         if cleanup:
             self._offline_state(result, exc)
@@ -392,6 +493,8 @@ class Gclsync(Gtk.Application, Actions):
                 self.inspect_after_cancel()
                 return False
         elif exc:
+            stage = retry or ("connect" if self.connecting else "task")
+            diagnostics.record(stage, exc)
             self.connecting = False
             name = type(exc).__name__
             self.status = "Task stopped · " + title
@@ -410,9 +513,13 @@ class Gclsync(Gtk.Application, Actions):
         else:
             self.status = "Ready" if self.connected else "Disconnected"
             if then:
+                # The completion handler can open a blocking file chooser.
+                if self.tray:
+                    self._update_tooltip()
                 try:
                     then(result)
                 except Exception as err:
+                    diagnostics.record("display-result", err)
                     self.message("Could not display the result (" + type(err).__name__ + ").")
         if not self.busy:
             self.update()
@@ -435,7 +542,7 @@ class Gclsync(Gtk.Application, Actions):
         else:
             self.enable()
 
-    def enable(self):
+    def enable(self, *, browser=False):
         if self.busy or self._modal or self.connected or self.connecting:
             return
         if self.invalid_settings:
@@ -447,9 +554,27 @@ class Gclsync(Gtk.Application, Actions):
             self.enable_remote()
             return
         self.connecting = True
+        if browser or self.options.google_auth == "browser":
+            self._browser_login()
+            return
+
+        def discover():
+            from .goa import GoaError
+
+            try:
+                accounts = self.client.discover()
+            except GoaError:
+                if self.options.google_auth != "auto":
+                    raise
+                return []
+            if not accounts and self.options.google_auth == "goa":
+                raise UserError("Add Google in GNOME Online Accounts or choose Web browser in Settings.")
+            return accounts
 
         def choose(accounts):
-            if len(accounts) == 1:
+            if not accounts:
+                self._browser_login()
+            elif len(accounts) == 1:
                 self._connect(accounts[0])
             else:
                 self.present_window()
@@ -460,7 +585,60 @@ class Gclsync(Gtk.Application, Actions):
                     self.connecting = False
                     self.status = "Disconnected"
 
-        self.submit("Finding Google accounts", self.client.discover, choose)
+        self.submit("Finding Google accounts", discover, choose)
+
+    def _browser_login(self):
+        from .google_login import BrowserLogin, read_client
+
+        self.present_window()
+        path = self.options.google_client_file
+
+        def ready(client):
+            if client is None:
+                from .settings import Settings
+
+                self.connecting = False
+                self.status = "Set up Google sign-in in Settings, then connect again."
+                self.update()
+                Settings(self, browser_setup=True).run_settings()
+                return
+            self._connect(BrowserLogin(client, self._launch_sign_in))
+
+        self.submit("Preparing Google sign-in", lambda: read_client(path), ready)
+
+    def _launch_sign_in(self, url):
+        # The worker owns the one-use redirect socket. Only the GTK thread
+        # opens the browser, and only for the original live connection attempt.
+        from .drive import Cancelled
+
+        generation = self.generation
+        finished = threading.Event()
+        launched = False
+
+        def launch():
+            nonlocal launched
+            try:
+                if (
+                    not finished.is_set() and self.generation == generation and self.connecting
+                    and not self.cancel.is_set() and not self.stopping
+                ):
+                    launched = Gtk.show_uri_on_window(self.win, url, Gtk.get_current_event_time())
+            except GLib.Error:
+                pass
+            finally:
+                finished.set()
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(launch)
+        deadline = time.monotonic() + 12
+        while not finished.wait(0.1):
+            if self.cancel.is_set() or time.monotonic() >= deadline:
+                finished.set()
+                break
+        if self.cancel.is_set() or generation != self.generation:
+            raise Cancelled("Sign-in cancelled.")
+        if not launched:
+            raise UserError("Could not open your default browser. Check desktop settings and retry.")
 
     def _connect(self, account):
         self.connecting = True
@@ -517,8 +695,9 @@ class Gclsync(Gtk.Application, Actions):
         self.cancel.set()
         self.drop_monitors()
         self.status = "Disconnecting safely…"
-        self.update()
-        if not self.busy:
+        if self.busy:
+            self.update()
+        else:
             self._release()
 
     def _release(self):
@@ -548,11 +727,11 @@ class Gclsync(Gtk.Application, Actions):
                 if str(leftovers).startswith("/run/")
                 else ""
             )
-            self.message("Extra files from the Nemo view were preserved in " + str(leftovers) + warning)
+            self.message("Extra files from the file manager view were preserved in " + str(leftovers) + warning)
         if exc:
+            diagnostics.record("disconnect", exc)
             self.message("Disconnected. The local browsing folder could not be fully cleaned up.")
         if self.exiting:
-            self.tray.set_visible(False)
             self.release()
             self.quit()
         else:
@@ -584,7 +763,8 @@ class Gclsync(Gtk.Application, Actions):
                 m.connect("changed", self._local_change)
                 self._monitors[p] = m
                 self._identities[p] = wanted[p]
-            except GLib.Error:
+            except GLib.Error as exc:
+                diagnostics.record("watch-directory", exc)
                 self.message("Unable to watch a pinned directory. Use Sync now to include its edits.")
                 break
 
@@ -784,4 +964,12 @@ def main(argv=None):
     tray = "--tray" in argv
     if tray:
         argv.remove("--tray")
-    return Gclsync(tray).run(argv)
+    app = Gclsync(tray)
+    if tray and len(argv) == 1:
+        # Login must not pop up a window if a manual launch won the race.
+        def register_tray(instance, options):
+            instance.register(None)
+            return 0 if instance.get_is_remote() else -1
+
+        app.connect("handle-local-options", register_tray)
+    return app.run(argv)

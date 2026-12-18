@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""An explicit, local Nemo view. No mounts, polling or directory-open hooks.
+"""An explicit, local file manager view. No mounts, polling or directory-open hooks.
 
-Nemo sees only ordinary directories and inert references. A reference cannot
+The file manager sees only ordinary directories and inert references. A reference cannot
 express an action, URL or Drive ID. Only this Explorer can redeem one, at its
 original path, before disconnect. Nothing here opens a file manager or network.
 """
@@ -156,7 +156,7 @@ class Explorer:
             or info.st_uid != os.getuid()
             or info.st_mode & 0o077
         ):
-            raise OSError("Gclsync needs a private login runtime directory for Nemo.")
+            raise OSError("Gclsync needs a private login runtime directory for browsing.")
         self.root = Path(tempfile.mkdtemp(prefix="gclsync-", dir=base))
         self._identity = _identity(self.root.lstat())
         self._pages = {}
@@ -169,9 +169,9 @@ class Explorer:
         if self._cancel is not None and self._cancel.is_set():
             from .drive import Cancelled
 
-            raise Cancelled("Preparing the Nemo folder was cancelled.")
+            raise Cancelled("Preparing the local folder was cancelled.")
         if done is not None and self._progress:
-            self._progress(f"Preparing Nemo links ({done:,} of {total:,})", 0, 0)
+            self._progress(f"Preparing local links ({done:,} of {total:,})", 0, 0)
 
     def _intact(self):
         try:
@@ -238,7 +238,7 @@ class Explorer:
             base = Path.home() / ".local/share"
         recovered = base / "gclsync/Recovered"
         recovered.mkdir(mode=0o700, parents=True, exist_ok=True)
-        destination = Path(tempfile.mkdtemp(prefix="Nemo-", dir=recovered)) / "Files"
+        destination = Path(tempfile.mkdtemp(prefix="Links-", dir=recovered)) / "Files"
         try:
             self.root.rename(destination)
         except OSError as exc:

@@ -21,6 +21,8 @@ class Options:
     server: str = ""
     username: str = ""
     app_key: str = ""
+    google_auth: str = "auto"
+    google_client_file: str = ""
 
     @property
     def label(self):
@@ -29,6 +31,14 @@ class Options:
     def validate(self):
         if self.provider not in PROVIDERS or self.theme not in NAMES or type(self.dark) is not bool:
             raise UserError("Choose a supported provider, theme and appearance.")
+        if self.google_auth not in ("auto", "browser", "goa"):
+            raise UserError("Choose a supported Google sign-in method.")
+        if self.google_client_file and (
+            Path(self.google_client_file).anchor != "/"
+            or ".." in Path(self.google_client_file).parts
+            or not self.google_client_file.isprintable()
+        ):
+            raise UserError("Choose a local Google Desktop app JSON file.")
         if self.app_key and not re.fullmatch(r"[a-zA-Z0-9_-]{4,128}", self.app_key):
             raise UserError("Enter a Dropbox public app key, or leave it blank for a session token.")
         if self.provider == "nextcloud" or self.server or self.username:

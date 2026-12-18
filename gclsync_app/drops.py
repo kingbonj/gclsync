@@ -211,7 +211,7 @@ class DirectSave:
     def read(self):
         prop = self.window.get_property(self.atom, self.mime, 0, 4096)
         if not prop or prop.format != 8 or prop.property_type != self.mime or prop.bytes_after:
-            raise UserError("Choose a local destination in Nemo.")
+            raise UserError("Choose a local destination folder.")
         return bytes(prop.value).decode("utf8")
 
     def close(self):
@@ -259,13 +259,13 @@ def enable_download(window, row, f):
                 requested = True
                 path = destination(transfer.read(), name)
                 app.download_copy(f, path, dropped=True)
-                # Nemo needs an immediate handshake. File completion and any failure
+                # X Direct Save needs an immediate handshake. File completion and any failure
                 # are reported separately by the normal cancellable transfer worker.
                 status = b"S"
         except UserError as exc:
             app.message(str(exc))
         except Exception:
-            app.message("Cannot save here. Drop into a local folder in Nemo or use Save a copy.")
+            app.message("Cannot save here. Drop into a local folder or use Save a copy.")
         finally:
             selection.set(Gdk.Atom.intern("STRING", False), 8, status)
 

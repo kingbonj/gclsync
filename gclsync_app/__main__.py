@@ -6,6 +6,9 @@ if sys.argv[1:] == ["--check"]:
 
     print(report(inspect()))
 else:
+    from . import diagnostics
+
+    diagnostics.install()
     from .app import main
 
     raise SystemExit(main())

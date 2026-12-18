@@ -140,15 +140,19 @@ class AccountTests(unittest.TestCase):
                 goa._call("any", goa._OAUTH, "GetAccessToken", "(si)")
             self.assertNotIn("private test text", str(error.exception))
 
-    def test_nemo_is_invoked_only_for_local_folders(self):
+    def test_only_local_folders_go_to_the_default_file_manager(self):
         with (
             tempfile.TemporaryDirectory(prefix="gclsync--") as path,
-            patch.object(goa, "_launch") as launch,
+            patch.object(goa, "_gio", return_value=(Mock(), SimpleNamespace(Error=RuntimeError))) as gi,
         ):
+            gio, _ = gi.return_value
+            handler = gio.AppInfo.get_default_for_type.return_value
             directory = Path(path) / "space #;$(example)"
             directory.mkdir()
             goa.open_path(directory)
-            launch.assert_called_once_with("nemo", str(directory))
+            gio.AppInfo.get_default_for_type.assert_called_once_with("inode/directory", False)
+            gio.File.new_for_path.assert_called_once_with(str(directory))
+            handler.launch.assert_called_once_with([gio.File.new_for_path.return_value], None)
             with self.assertRaises(goa.GoaError):
                 goa.open_path(directory / "missing")
         with (
@@ -158,8 +162,8 @@ class AccountTests(unittest.TestCase):
             goa.open_accounts()
             launch.assert_called_once_with("gnome-online-accounts-gtk")
 
-    def test_never_pass_network_locations_or_aliases_to_nemo(self):
-        with patch.object(goa, "_launch") as launch, tempfile.TemporaryDirectory() as path:
+    def test_never_pass_network_locations_or_aliases_to_file_manager(self):
+        with patch.object(goa, "_gio") as launch, tempfile.TemporaryDirectory() as path:
             alias = Path(path) / "link"
             alias.symlink_to(path, target_is_directory=True)
             for location in (
@@ -178,18 +182,45 @@ class AccountTests(unittest.TestCase):
                     goa.open_path(location)
             launch.assert_not_called()
 
-    def test_no_implicit_backend_or_bus_when_opening_local_folder(self):
-        with patch.object(goa, "_call") as call, patch.object(goa, "_launch") as launch:
-            with tempfile.TemporaryDirectory() as path:
+    def test_open_folder_never_contacts_accounts_or_invokes_a_shell(self):
+        gio = Mock()
+        with (
+            patch.object(goa, "_call") as call,
+            patch.object(goa, "_launch") as launch,
+            patch.object(goa, "_gio", return_value=(gio, SimpleNamespace(Error=RuntimeError))),
+            tempfile.TemporaryDirectory() as path,
+        ):
+            for desktop in ("org.kde.dolphin.desktop", "org.gnome.Nautilus.desktop", "nemo.desktop"):
+                handler = Mock()
+                handler.get_id.return_value = desktop
+                gio.AppInfo.get_default_for_type.return_value = handler
                 goa.open_path(Path(path))
-                launch.assert_called_once_with("nemo", path)
+                handler.launch.assert_called_once()
             call.assert_not_called()
+            launch.assert_not_called()
 
-    def test_missing_nemo_is_safe_and_no_other_app_opens(self):
-        with patch.object(goa.shutil, "which", return_value=None), patch.object(goa, "_gio") as gio:
-            with tempfile.TemporaryDirectory() as path, self.assertRaisesRegex(goa.GoaError, "nemo"):
-                goa.open_path(Path(path))
-            gio.assert_not_called()
+    def test_missing_or_broken_directory_handler_does_not_fall_back_to_another_app(self):
+        gio = Mock()
+        with (
+            patch.object(goa, "_gio", return_value=(gio, SimpleNamespace(Error=RuntimeError))),
+            patch.object(goa, "_launch") as launch,
+            tempfile.TemporaryDirectory() as path,
+        ):
+            for mode in ("missing", "recursive", "rejected", "error"):
+                handler = Mock()
+                gio.AppInfo.get_default_for_type.return_value = None if mode == "missing" else handler
+                if mode == "recursive":
+                    handler.get_id.return_value = "org.volmar.gclsync.desktop"
+                if mode == "rejected":
+                    handler.launch.return_value = False
+                if mode == "error":
+                    handler.launch.side_effect = RuntimeError("private-path")
+                with self.subTest(mode=mode), self.assertRaisesRegex(goa.GoaError, "file manager") as err:
+                    goa.open_path(Path(path))
+                self.assertNotIn("private-path", str(err.exception))
+                if mode in ("missing", "recursive"):
+                    handler.launch.assert_not_called()
+            launch.assert_not_called()
 
 
 if __name__ == "__main__":

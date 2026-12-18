@@ -34,14 +34,16 @@ Priority: optional
 Maintainer: kingbonj <38471159+kingbonj@users.noreply.github.com>
 Homepage: https://github.com/kingbonj/gclsync
 Installed-Size: {size}
-Depends: python3 (>= 3.10), python3-gi, python3-requests, python3-urllib3, python3-xlib,
- gir1.2-gtk-3.0, gir1.2-xapp-1.0, ca-certificates, librsvg2-common,
- hicolor-icon-theme, shared-mime-info, desktop-file-utils, nemo
-Recommends: gnome-online-accounts
-Suggests: gnome-online-accounts-gtk | gnome-control-center
-Description: on-demand cloud file access for Cinnamon
- Browse Google Drive, Dropbox and Nextcloud in Gclsync or Nemo.
- Choose files to keep offline and connect manually from the panel.
+Depends: python3 (>= 3.10), python3-gi, python3-requests, python3-urllib3,
+ gir1.2-gtk-3.0, ca-certificates, librsvg2-common, hicolor-icon-theme,
+ shared-mime-info, desktop-file-utils
+Recommends: gir1.2-ayatanaappindicator3-0.1, python3-xlib
+Suggests: gir1.2-xapp-1.0, gnome-online-accounts, gnome-online-accounts-gtk | gnome-control-center
+Description: on-demand cloud file access for Linux desktops
+ Browse Google Drive, Dropbox and Nextcloud in Gclsync or your file manager.
+ Choose files to keep offline and connect manually from the window or panel.
+ For Drive sync, configure GNOME Online Accounts or supply a Google Desktop
+ app OAuth client. No Google client credentials are bundled.
 """
 COPYRIGHT = b"""Gclsync
 Source: https://github.com/kingbonj/gclsync
@@ -66,7 +68,10 @@ def payload():
         assets.append(source / "icons" / f"{name}.svg")
         for theme in themes.NAMES:
             for dark in (False, True):
-                assets.append(themes.tray_icon(theme, dark, name))
+                if name == "busy":
+                    assets.extend(themes.busy_frames(theme, dark))
+                else:
+                    assets.append(themes.tray_icon(theme, dark, name))
     for path in sorted(assets):
         yield "usr/share/gclsync/" + path.relative_to(ROOT).as_posix(), path.read_bytes()
 
@@ -76,12 +81,13 @@ def payload():
     yield f"usr/share/applications/{APP}.desktop", desktop("/usr/bin/gclsync")
     yield (
         f"etc/xdg/autostart/{APP}.desktop",
-        desktop("/usr/bin/gclsync", True) + b"OnlyShowIn=X-Cinnamon;\n",
+        desktop("/usr/bin/gclsync", True),
     )
     yield f"usr/share/mime/packages/{APP}.xml", XML
     yield f"usr/share/icons/hicolor/scalable/apps/{APP}.svg", icon
     yield f"usr/share/icons/hicolor/scalable/mimetypes/{MIME.replace('/', '-')}.svg", icon
     yield "usr/share/doc/gclsync/copyright", COPYRIGHT
+    yield "usr/share/doc/gclsync/GOOGLE-SETUP.md", (ROOT / "GOOGLE-SETUP.md").read_bytes()
 
 
 def build(output):

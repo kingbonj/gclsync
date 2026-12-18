@@ -7,3 +7,9 @@ __pycache__/
 *.log
 .env
 dist/
+
+# Local OAuth client downloads and token caches
+google-client.json
+client_secret*.json
+credentials.json
+token.json

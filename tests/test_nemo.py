@@ -24,7 +24,7 @@ DOCS = {"name": "Documents", "id": "docs", "mimeType": FOLDER}
 SUB = {"name": "Projects", "id": "sub", "mimeType": FOLDER}
 
 
-@unittest.skipUnless(os.name == "posix", "Nemo targets the Debian filesystem")
+@unittest.skipUnless(os.name == "posix", "Local references require POSIX filesystem semantics")
 class ExplorerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -227,8 +227,8 @@ class ExplorerTests(unittest.TestCase):
         self.addCleanup(ex.close)
         with self.assertRaises(Cancelled):
             ex.show("root", [dict(FILE, id=str(i)) for i in range(401)])
-        self.assertEqual(messages[0], ("Preparing Nemo links (0 of 401)", 0, 0))
-        self.assertEqual(messages[1], ("Preparing Nemo links (200 of 401)", 0, 0))
+        self.assertEqual(messages[0], ("Preparing local links (0 of 401)", 0, 0))
+        self.assertEqual(messages[1], ("Preparing local links (200 of 401)", 0, 0))
         self.assertEqual(len(list(ex.root.rglob("*.gclsync"))), 200)
         self.assertIsNone(ex.close())
         self.assertFalse(ex.root.exists())

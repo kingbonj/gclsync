@@ -130,7 +130,7 @@ class ThemeTests(unittest.TestCase):
     def test_launcher_tray_and_welcome_share_one_four_colour_arrow(self):
         icons = themes.HERE / "icons"
         paths = sorted(icons.rglob("*.svg"))
-        self.assertEqual(len(paths), 49)
+        self.assertEqual(len(paths), 49 + len(VARIANTS) * (themes.BUSY_FRAMES - 1))
         master = None
         for path in paths:
             with self.subTest(path=path):
@@ -152,6 +152,20 @@ class ThemeTests(unittest.TestCase):
                     colors = [palette[k] for k in ("blue", "green", "amber", "red")]
                 self.assertEqual([part.get("stroke") for part in arrow[:4]], colors)
                 self.assertEqual(arrow[4].get("fill"), colors[0])
+
+    def test_busy_cycle_rotates_only_the_arrow_anticlockwise(self):
+        for variant in VARIANTS:
+            paths = themes.busy_frames(*variant)
+            self.assertEqual(paths[0], themes.tray_icon(*variant, "busy"))
+            self.assertEqual(len(set(paths)), themes.BUSY_FRAMES)
+            first = ElementTree.parse(paths[0]).getroot()
+            for index, path in enumerate(paths[1:], 1):
+                with self.subTest(path=path):
+                    frame = ElementTree.parse(path).getroot()
+                    arrow = frame.find(".//*[@id='sync-arrow']")
+                    angle = -360 * index / len(paths)
+                    self.assertEqual(arrow.attrib.pop("transform"), f"rotate({angle:g} 11 10)")
+                    self.assertEqual(ElementTree.tostring(frame), ElementTree.tostring(first))
 
     def test_invalid_settings_cannot_select_arbitrary_files(self):
         app = SimpleNamespace(win=None)
@@ -209,10 +223,11 @@ class ThemeTests(unittest.TestCase):
             self.skipTest("requires GdkPixbuf with SVG support")
 
         for variant in VARIANTS:
+            paths = [themes.tray_icon(*variant, name) for name in ("gclsync", *themes.STATES)]
+            paths.extend(themes.busy_frames(*variant)[1:])
             for size in (16, 20, 22, 24, 28, 32, 36, 40, 44, 48, 56, 64, 96, 128):
                 seen = set()
-                for name in ("gclsync", *themes.STATES):
-                    path = themes.tray_icon(*variant, name)
+                for path in paths:
                     with self.subTest(path=path, size=size):
                         pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), size, size, True)
                         self.assertEqual((pixbuf.get_width(), pixbuf.get_height()), (size, size))

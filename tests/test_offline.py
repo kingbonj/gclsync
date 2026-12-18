@@ -2,6 +2,8 @@
 """Isolated tests of the file and index behaviour. No credentials or network."""
 
 import hashlib
+import os
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -82,10 +84,22 @@ class OfflineTest(TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
+        state = patch.dict(os.environ, XDG_STATE_HOME=tmp.name)
+        state.start()
+        self.addCleanup(state.stop)
         self.drive = FakeDrive()
         self.cancel = Event()
         self.notices = []
         self.store = self.open()
+
+    def test_large_sync_error_batch_logs_one_anonymous_failure(self):
+        self.store._record_error(Conflict("secret"), "conflict.txt")
+        for index in range(10):
+            self.store._record_error(DriveError("secret"), f"private-{index}.txt")
+        log = (self.base / "gclsync/errors.log").read_text()
+        self.assertEqual(len(log.splitlines()), 1)
+        self.assertIn("sync-file DriveError", log)
+        self.assertNotRegex(log, "secret|private|conflict")
 
     def open(self, account="user"):
         s = Store(self.base, account, self.drive, lambda *a: self.notices.append(a), self.cancel)
@@ -106,6 +120,71 @@ class OfflineTest(TestCase):
         self.assertEqual(self.open().entries()[0]["path"], str(path))
         self.assertFalse(self.drive.calls)
         self.assertTrue(self.notices)
+
+    def test_browsing_and_one_file_pin_never_fetch_siblings(self):
+        from gclsync_app.client import Client
+
+        top = self.drive.create_folder("Photos")
+        sub = self.drive.create_folder("Archive", top["id"])
+        chosen = self.drive.create("Chosen.jpg", top["id"])
+        sibling = self.drive.create("Online.jpg", top["id"])
+        self.drive.create("Other.jpg", sub["id"])
+        client = Client(None, self.cancel, self.base)
+        client.api = self.drive
+        self.drive.calls.clear()
+        client.browse("folder", top["id"])
+        self.assertEqual(self.drive.calls, [("list", top["id"])])
+        self.drive.calls.clear()
+        self.store.pin(chosen)
+        self.assertEqual(self.drive.calls, [("get", chosen["id"]), ("download", chosen["id"])])
+        self.drive.edit(sibling["id"], b"changed")
+        self.drive.calls.clear()
+        self.assertEqual(self.open().sync()["downloaded"], 0)
+        self.assertEqual(self.drive.calls, [("get", chosen["id"])])
+
+    def test_file_selection_cannot_expand_into_a_folder(self):
+        item = self.drive.create("File")
+        self.drive.objects[item["id"]]["mimeType"] = FOLDER
+        self.drive.create("Unselected", item["id"])
+        for selection in (item, {"id": item["id"]}):
+            with self.assertRaises(Conflict):
+                self.store.pin(selection)
+        self.assertFalse(self.store.entries())
+        self.assertFalse(list(self.store.folder.iterdir()))
+        self.assertTrue(all(op == "get" for op, _ in self.drive.calls))
+
+    def test_recovery_does_not_replace_a_file_with_a_folder(self):
+        item = self.drive.create("File")
+        path = self.store.pin(item)
+        path.write_bytes(b"keep my edits")
+        self.drive.objects[item["id"]]["mimeType"] = FOLDER
+        self.drive.create("Unselected", item["id"])
+        self.drive.calls.clear()
+        with self.assertRaises(Conflict):
+            self.store.recover(item["id"])
+        self.assertEqual(self.drive.calls, [("get", item["id"])])
+        self.assertEqual(path.read_bytes(), b"keep my edits")
+        self.assertFalse(list(self.store.recovery.iterdir()))
+        self.assertEqual(self.store.entries()[0]["mimeType"], BLOB)
+
+    def test_reject_wrong_identity_before_listing_pinning_or_recovering(self):
+        first = self.drive.create("One")
+        second = self.drive.create("Two", data=b"unrelated")
+        folder = self.drive.create("Photos", mime=FOLDER)
+        other = self.drive.create("Elsewhere", mime=FOLDER)
+        path = self.store.pin(first)
+        self.drive.calls.clear()
+        with patch.object(self.drive, "get", return_value=other):
+            with self.assertRaises(Conflict):
+                self.store.pin(folder)
+        with patch.object(self.drive, "get", return_value=second):
+            with self.assertRaises(Conflict):
+                self.store.pin(first)
+            self.assertEqual(self.store.sync()["conflicts"], 1)
+            with self.assertRaises(Conflict):
+                self.store.recover(first["id"])
+        self.assertEqual(path.read_bytes(), b"first")
+        self.assertFalse(self.drive.calls)
 
     def test_local_edit_own_write_and_metadata_echo(self):
         a = self.drive.create("A")

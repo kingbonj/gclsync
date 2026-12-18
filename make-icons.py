@@ -34,7 +34,11 @@ for name in ["gclsync", *symbols]:
     cloud_shift, arrow_transform = "translate(0 1.5)", "translate(1.2 2.5) scale(.94)"
     if name != "gclsync":
         cloud_shift = "translate(0 0)"
-        arrow_transform = "translate(1.65 2) scale(.8)"
+        # The head sweeps a wider circle than the shaft. Leave a clear
+        # margin above the badge and under the cloud at every angle.
+        arrow_transform = (
+            "translate(4.1 2.4) scale(.65)" if name == "busy" else "translate(1.65 2) scale(.8)"
+        )
         color, shape = symbols[name]
         badge = (
             f'<circle cx="18" cy="18" r="5" stroke="#152238" stroke-width="1" fill="{color}"/>'
@@ -70,3 +74,10 @@ for theme in themes.NAMES:
             target.parent.mkdir(exist_ok=True)
             svg = re.sub(r"#([0-9a-f]{3,6})\b", lambda m, lookup=lookup: lookup[m[1]], source)
             target.write_text(svg)
+            if name == "busy":
+                # The four arcs share centre (11,10). SVG's y axis points down.
+                for index, path in enumerate(themes.busy_frames(theme, dark)[1:], 1):
+                    angle = -360 * index / themes.BUSY_FRAMES
+                    path.write_text(svg.replace(
+                        'id="sync-arrow"', f'id="sync-arrow" transform="rotate({angle:g} 11 10)"'
+                    ))

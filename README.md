@@ -4,55 +4,63 @@
 
 <h1 align="center">Gclsync</h1>
 
-<p align="center">On-demand access to Google Drive, Dropbox and Nextcloud for Debian Cinnamon.</p>
+<p align="center">On-demand access to Google Drive, Dropbox and Nextcloud for Linux desktops.</p>
 
 <p align="center">
+  <a href="https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb"><strong>Download 0.5.2 (.deb)</strong></a> ·
   <a href="#install">Install</a> ·
   <a href="docs/guide.md">User guide</a> ·
   <a href="docs/screenshots.md">Screenshots</a> ·
   <a href="docs/testing.md">Testing</a>
 </p>
 
-Gclsync starts disconnected in the Cinnamon panel. Connect when you need a file, browse in Gclsync or Nemo, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
+Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
 ![Gclsync showing My Drive, seven online-only items and an offline copy of Release notes](docs/screenshots/drive.png)
 
-*Gclsync 0.3.2 in ChromeOS Dark with a simulated Drive account.*
+*Gclsync in ChromeOS Dark with a simulated Drive account.*
+
+**[Set up Google Drive on Linux](GOOGLE-SETUP.md)**
+
+- **Desktop sync** works with Google configured in GNOME Online Accounts. On Cinnamon, KDE Plasma and Xfce you can use the standalone `gnome-online-accounts-gtk` app. No personal Google Cloud project is needed.
+- **Browser sync** requires a Google Desktop app OAuth client supplied by you or your administrator. Gclsync ships no Google credentials and provides no hosted login service.
+- **Website only** opens Google Drive with your usual browser login. Gclsync stays disconnected.
 
 ## How it works
 
-- **Connect manually.** Right-click the panel icon to enable or disable a service. Google Drive uses your existing GNOME Online Accounts login.
-- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop local files into the cloud list or onto a folder. Drag a cloud file out to Nemo or the Cinnamon desktop on X11. Both actions preserve the original.
-- **Browse in Nemo.** Open a temporary local folder of links. Double-click a folder to load its contents. Gclsync installs no Nemo extension and creates no cloud mount.
-- **Choose offline copies.** Use **Available offline** on a file or folder. While connected, Gclsync watches the chosen copies for edits. Use **Sync now** or reconnect to check for remote changes.
+- **Connect manually.** Use the window or panel menu to enable or disable a service. Google Drive supports [browser sign-in](docs/guide.md#google-sign-in-without-gnome) or an existing GNOME Online Accounts login.
+- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop local files into the cloud list or onto a folder. Drag out to compatible X11 destinations or choose **Save a copy** on Wayland. Both actions preserve the original.
+- **Browse in your file manager.** Use Dolphin, GNOME Files, Nemo, Thunar or another default directory handler. Double-click a folder to load its contents. Gclsync installs no file manager extension and creates no cloud mount.
+- **[Choose offline copies](docs/guide.md#offline-files-and-recovery).** Browse listings without downloading files. Choose **Save a copy** for a one-time download or **Available offline** to keep a file in sync. Confirming an entire folder includes subfolders and future additions.
+- **[Edit offline](docs/guide.md#editing-offline-files).** Save changes locally and reconnect to sync them. If both copies changed, review the conflict and recover your edits separately.
 - **Control transfers.** See progress, cancel a stalled task, review failures in **Activity** and retry. Resume support depends on the provider and transfer type.
-- **Match the panel.** Choose ChromeOS, Gruvbox or Srcery. [Srcery Light](docs/guide.md#appearance-and-activity) is a Gclsync adaptation. Each panel icon shows the current connection or transfer state.
+- **Match the panel.** Choose ChromeOS, Gruvbox or Srcery. [Srcery Light](docs/guide.md#appearance-and-activity) is a Gclsync adaptation. The arrow turns anticlockwise during transfers, sync and file operations.
 
 [View the tray menu, all six themes and the transfer controls](docs/screenshots.md)
 
 ## Install
 
-**[Download the latest Debian package](https://github.com/kingbonj/gclsync/releases/latest)** · [Installation and upgrades](docs/guide.md#install-or-upgrade)
+**[Download Gclsync 0.5.2 for Debian](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb)** · [SHA-256](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb.sha256) · [Release notes](https://github.com/kingbonj/gclsync/releases/tag/v0.5.2) · [Upgrade instructions](docs/guide.md#install-or-upgrade)
 
-Gclsync targets Debian Cinnamon on Volmar. Enable Cinnamon’s **XApp Status Applet** for the panel icon. If you previously installed Gclsync with `sh install.sh`, [remove the per-user launcher first](docs/guide.md#install-or-upgrade) to avoid shadowing the package. Settings and offline files stay in place.
+Gclsync uses Cinnamon’s XApp on X11 or an AppIndicator on compatible panels, including KDE Plasma and Xfce. GNOME users can open the app directly or enable a tray extension. See [Linux desktop requirements](docs/guide.md#linux-desktops). If you previously installed Gclsync with `sh install.sh`, [remove the per-user launcher first](docs/guide.md#install-or-upgrade) to avoid shadowing the package. Settings and offline files stay in place.
 
-For version 0.3.2, open the downloaded package with your package manager or run this in the download directory.
+Quit Gclsync before upgrading. Open the downloaded package with your package manager or run this command in the download directory.
 
 ```sh
-sudo apt install ./gclsync_0.3.2_all.deb
+sudo apt install ./gclsync_0.5.2_all.deb
 ```
 
-Start **Gclsync** from the applications menu as your regular desktop user. Open **Settings**, select a service and choose **Connect** when ready. For Google Drive, add your Google login in **Online Accounts**. See [service setup](docs/guide.md#choose-a-service) for details.
+Start **Gclsync** from the applications menu as your regular desktop user. Open **Settings**, select a service and choose **Connect** when ready. For Google, **Setup help** explains each sign-in option. See [service setup](docs/guide.md#choose-a-service) for details.
 
-Right-click the panel icon and select **Check for updates…** to look for newer stable builds. Choose where to save the `.deb`. Gclsync checks its size and SHA-256 digest against GitHub’s metadata. You control installation. [How updates work](docs/guide.md#check-for-updates)
+Open the account menu or panel menu and select **Check for updates…** to look for newer stable builds. Choose where to save the `.deb`. Gclsync checks its size and SHA-256 digest against GitHub’s metadata. You control installation. [How updates work](docs/guide.md#check-for-updates)
 
 ### Install from source instead
 
-Use the following commands for a per-user installation. The read-only check looks for an older Drive service or mount.
+Use the following commands on Debian for a per-user installation. On other distributions install [the equivalent dependencies](docs/guide.md#linux-desktops), then run `sh install.sh` from the extracted source folder. The read-only check looks for an older Drive service or mount.
 
 ```sh
 sudo apt install git python3 python3-gi python3-requests python3-urllib3 python3-xlib \
-  gir1.2-gtk-3.0 gir1.2-xapp-1.0 librsvg2-common nemo ca-certificates \
+  gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 librsvg2-common hicolor-icon-theme ca-certificates \
   shared-mime-info desktop-file-utils libglib2.0-bin
 git clone https://github.com/kingbonj/gclsync.git
 cd gclsync
@@ -61,19 +69,24 @@ sh install.sh
 ~/.local/bin/gclsync
 ```
 
-For Google Drive, also install `gnome-online-accounts` and an Online Accounts settings app. Quit the per-user installation and run `sh uninstall.sh` from the checkout to remove it.
+Install `gnome-online-accounts` and a settings frontend only if you want to use a GNOME login. Quit the per-user installation and run `sh uninstall.sh` from the checkout to remove it.
+
+## Troubleshooting
+
+Open **Account → Error log…** for local diagnostics. If the app cannot start, check `~/.local/state/gclsync/errors.log` or [your XDG state directory](docs/guide.md#error-log). No logs are sent automatically.
 
 ## Before using important files
 
-**Start with a disposable test folder.** New files inside a folder marked for offline use can upload automatically, including in shared folders. Deleting a local file does not automatically delete the cloud copy. A Nemo link expires on disconnect. Choose **Save a copy** for a standalone file.
+**Start with a disposable test folder.** New files inside a folder marked for offline use can upload automatically, including in shared folders. Deleting a local file does not automatically delete the cloud copy. A temporary file link expires on disconnect. To keep an independent file, choose **Save a copy** and save it outside synced folders.
 
-The automated tests use simulated services. An isolated Debian Cinnamon session also exercised the tray, Nemo, transfer controls and offline edits. Live provider sign-in, remote writes and battery use on Volmar still need verification. See [test coverage and limitations](docs/testing.md).
+The automated tests use simulated services. Isolated Linux sessions exercised Cinnamon, GNOME Shell, Xfce, KDE Plasma and four file managers. Live provider sign-in, remote writes and battery use on Volmar still need verification. See [test coverage and limitations](docs/testing.md).
 
 ## Documentation
 
 | Guide | What it covers |
 | --- | --- |
-| [User guide](docs/guide.md) | Sign-in, installation, upgrades, Nemo, offline edits, conflicts and retries |
+| [Google Drive setup](GOOGLE-SETUP.md) | Desktop accounts, browser authorization and website-only access |
+| [User guide](docs/guide.md) | Sign-in, desktop support, offline edits, conflicts, retries and error logs |
 | [Screenshot gallery](docs/screenshots.md) | The desktop app, panel menu, settings, status icons and transfers |
 | [Testing and development](docs/testing.md) | Run the tests, rebuild the icons and verify changes safely |
 

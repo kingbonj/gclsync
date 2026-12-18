@@ -28,8 +28,10 @@ class UpdateControls(unittest.TestCase):
         self.updates = updates
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        with patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name}):
-            self.a = Gclsync(True)
+        profile = patch.dict(os.environ, XDG_CONFIG_HOME=self.tmp.name, XDG_STATE_HOME=self.tmp.name)
+        profile.start()
+        self.addCleanup(profile.stop)
+        self.a = Gclsync(True)
         self.a.win = Mock()
         self.a._dialog = Mock(return_value=False)
         self.a.client.discover = Mock(side_effect=AssertionError("No cloud connection expected"))

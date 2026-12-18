@@ -231,9 +231,9 @@ class Drive:
             except (Cancelled, DriveError):
                 raise
             except Exception:
-                raise DriveError("Google sign-in failed. Check Online Accounts.") from None
+                raise DriveError("Google sign-in failed. Reconnect Google Drive.") from None
             if not token or not isinstance(token, str) or any(c.isspace() for c in token):
-                raise DriveError("Google sign-in is unavailable. Check Online Accounts.")
+                raise DriveError("Google sign-in is unavailable. Check your sign-in settings.")
             auth = {"Authorization": "Bearer " + token, **(headers or {})}
             keys = ",".join(i + "/" + self._keys[i] for i in ids if i in self._keys)
             if keys:
@@ -289,13 +289,13 @@ class Drive:
                         continue
                     raise _Transient("Drive is busy. Wait briefly and try again.")
                 if code == 401:
-                    raise DriveError("Google sign-in expired. Reconnect the account in Online Accounts.")
+                    raise DriveError("Google sign-in expired. Reconnect Google Drive.")
                 if "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in reasons or (
                     code == 403 and "insufficient_scope" in response.headers.get("WWW-Authenticate", "")
                 ):
                     raise DriveError(
-                        "Google has not granted Drive access. Sign in again for this account in "
-                        "Online Accounts and grant Drive consent. No Nemo mount is required."
+                        "Google has not granted Drive access. Sign in again and grant Drive consent. "
+                        "No cloud mount is required."
                     )
                 if "storageQuotaExceeded" in reasons:
                     raise DriveError("Google Drive has insufficient storage space.")
@@ -305,7 +305,7 @@ class Drive:
                     )
                 if code == 403:
                     raise DriveError(
-                        "Drive denied access. Check the item permissions and Google authorization in Online Accounts."
+                        "Drive denied access. Check the item permissions and Google authorization."
                     )
                 if code in (404, 410):
                     raise NotFound("This item is missing or no longer accessible.")

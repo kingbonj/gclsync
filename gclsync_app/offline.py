@@ -18,6 +18,7 @@ import tempfile
 import unicodedata
 import uuid
 
+from . import diagnostics
 from .drive import Cancelled, Conflict, DriveError, FOLDER, NotFound, SHORTCUT, export_name, is_native
 
 
@@ -382,6 +383,9 @@ class Store:
         if isinstance(error, Cancelled):
             raise error
         conflict = isinstance(error, (Conflict, NotFound))
+        if not conflict and not self._stats["errors"]:
+            # Keep one useful traceback per batch, even for large folder failures.
+            diagnostics.record("sync-file", error)
         detail = (
             "No longer accessible on Drive. Local copy retained"
             if isinstance(error, NotFound)
@@ -495,7 +499,8 @@ class Store:
                             "UPDATE copies SET stamp=? WHERE id=?", (inspected[2], row["id"])
                         )
                         continue
-                    self._visit(self.drive.get(row["id"]), row["parent"], row, inspected)
+                    remote = self._selection(row["id"], row["mimeType"])
+                    self._visit(remote, row["parent"], row, inspected)
                     continue
                 if self._ignored(path) or rel.parent == Path("."):
                     continue
@@ -527,12 +532,19 @@ class Store:
                 self._record_error(exc, path.name, row)
         return self._stats
 
+    def _selection(self, file_id, mime_type):
+        """Only an explicit folder selection authorizes recursive downloads."""
+        item = self.drive.get(file_id)
+        if item.get("id") != file_id or (item.get("mimeType") == FOLDER) != (mime_type == FOLDER):
+            raise Conflict("The selected item changed. Refresh and check your selection.")
+        return item
+
     def pin(self, item):
         self._reset()
         self._check()
         if item.get("mimeType") == SHORTCUT:
             item = self.drive.resolve(item)
-        item = self.drive.get(item["id"])
+        item = self._selection(item["id"], item.get("mimeType"))
         if item["mimeType"] == SHORTCUT:
             raise Conflict("Pin the shortcut target instead")
         row = self._find(item["id"])
@@ -546,7 +558,7 @@ class Store:
         for row in self._children(None):
             self._check()
             try:
-                self._visit(self.drive.get(row["id"]), None, row)
+                self._visit(self._selection(row["id"], row["mimeType"]), None, row)
             except (DriveError, OSError) as exc:
                 self._record_error(exc, row["name"], row)
         return self._stats
@@ -570,7 +582,7 @@ class Store:
             self._db.execute("UPDATE anchor SET stamp=? WHERE id=1", (self._root_stamp,))
         path = self._path(row["rel"])
         try:
-            item = self.drive.get(file_id)
+            item = self._selection(file_id, row["mimeType"])
         except NotFound:
             item = None
         self._check()

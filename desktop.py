@@ -77,19 +77,18 @@ def check_runtime():
     try:
         import gi
     except ImportError:
-        missing.append("python3-gi")
+        missing.append("PyGObject (python3-gi)")
     else:
-        for name, version in (("Gtk", "3.0"), ("XApp", "1.0")):
-            try:
-                gi.require_version(name, version)
-            except ValueError:
-                missing.append(f"gir1.2-{name.lower()}-{version}")
+        try:
+            gi.require_version("Gtk", "3.0")
+        except ValueError:
+            missing.append("GTK 3 introspection (gir1.2-gtk-3.0)")
     try:
         import requests  # noqa: F401
     except ImportError:
         missing.append("python3-requests")
     if missing:
-        print("Install these Debian packages before use: " + " ".join(missing), file=sys.stderr)
+        print("Install the missing dependencies before use: " + " ".join(missing), file=sys.stderr)
 
 
 def inspect_install(lib, manifest, targets):
@@ -280,7 +279,7 @@ def main(install):
         if directory.is_dir():
             subprocess.run([command, str(directory)], check=True)
     print(
-        "Installed Gclsync. Open it from the applications menu. Login starts the disconnected tray."
+        "Installed Gclsync. Open it from the applications menu. Gclsync always starts disconnected."
         if install
         else "Removed Gclsync. Offline files and account data are unchanged."
     )

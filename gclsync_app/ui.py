@@ -246,22 +246,26 @@ class Window(Gtk.ApplicationWindow):
         pane.set_halign(Gtk.Align.CENTER)
         self.illustration = add(pane, Gtk.Image())
         self.welcome = add(pane, label("Connect your Google Drive", "hero", align=0.5))
-        detail = label(
-            "Use your Google account from GNOME Online Accounts.\nFiles stay online until you choose to keep a copy.",
-            "detail",
-            align=0.5,
-        )
+        detail = label("", "detail", align=0.5)
+        detail.set_line_wrap(True)
+        detail.set_max_width_chars(64)
         detail.set_justify(Gtk.Justification.CENTER)
         self.detail = add(pane, detail)
         actions = add(pane, box(gap=10), False, 12)
         actions.set_halign(Gtk.Align.CENTER)
         self.start = add(actions, button("Connect Drive", self.a.enable, "go-next-symbolic", "primary"))
         add(actions, button("Offline files", lambda: self.a.goto("offline"), "folder-download-symbolic"))
-        opt = add(pane, button("Open Online Accounts", self.a.open_accounts, None, "link"))
-        self.accounts_link = opt
-        opt.set_halign(Gtk.Align.CENTER)
-        self.service_link = add(pane, button("Connection settings", self.a.settings, None, "link"))
-        self.service_link.set_halign(Gtk.Align.CENTER)
+        links = add(pane, box(gap=12))
+        links.set_halign(Gtk.Align.CENTER)
+        self.accounts_link = add(links, button(
+            "Sign in with browser", lambda: self.a.enable(browser=True), None, "link",
+            "Connect Gclsync using a Google Desktop app OAuth client you or your administrator supply.",
+        ))
+        self.service_link = add(links, button("Connection settings", self.a.settings, None, "link"))
+        self.website_link = add(links, button(
+            "Open Drive website (no sync)", self.a.open_drive_website, None, "link",
+            "Use Google Drive in your browser. Gclsync stays disconnected.",
+        ))
         self.pages.add_named(pane, "home")
 
     def _files(self):
@@ -277,7 +281,7 @@ class Window(Gtk.ApplicationWindow):
         self.refresh = add(
             line, button("", self.a.refresh, "view-refresh-symbolic", "flat", "Sync and refresh")
         )
-        self.nemo = add(line, button("Open in Nemo", self.a.open_nemo, "folder-open-symbolic"))
+        self.nemo = add(line, button("Open in file manager", self.a.open_nemo, "folder-open-symbolic"))
         self.new = add(line, button("New", None, "list-add-symbolic", "primary"))
         self.new.connect("clicked", lambda w: self.show_menu(w, self.a.new_actions()))
         self.query = add(pane, Gtk.SearchEntry(), False, 6)
@@ -331,8 +335,7 @@ class Window(Gtk.ApplicationWindow):
             self.a.toggle()
 
     def _hide(self, *_):
-        self.hide()
-        return True
+        return self.a.close_window()
 
     def toggle_search(self):
         self.query.set_visible(not self.query.get_visible())
@@ -453,15 +456,23 @@ class Window(Gtk.ApplicationWindow):
             google = a.options.provider == "google"
             self.welcome.set_text("Connect " + ("your " if google else "") + a.options.label)
             line = {
-                "google": "Use your Google account from GNOME Online Accounts.",
+                "google": {
+                    "auto": "Set up Google in GNOME Online Accounts or supply your own\n"
+                            "OAuth client for browser sign-in.",
+                    "goa": "Add Google in GNOME Online Accounts before connecting.",
+                    "browser": "Browser sync requires a Google Desktop app OAuth client\n"
+                               "from you or your administrator.",
+                }[a.options.google_auth],
                 "nextcloud": "Sign in with a Nextcloud app password.",
                 "dropbox": "Sign in through Dropbox."
                 if a.options.app_key
                 else "Use a Dropbox access token for this session.",
             }[a.options.provider]
             self.detail.set_text(line + "\nFiles stay online until you choose to keep a copy.")
-            self.accounts_link.set_visible(google)
-            self.service_link.set_visible(not google)
+            show_browser = google and a.options.google_auth != "browser"
+            self.accounts_link.set_visible(show_browser)
+            self.service_link.set_visible(not show_browser)
+            self.website_link.set_visible(google)
             text = "Connect " + ("Drive" if google else a.options.label)
             self.start.get_child().get_children()[-1].set_text(text)
             self.start.get_accessible().set_name(text)
@@ -531,6 +542,9 @@ class Window(Gtk.ApplicationWindow):
         self._changing = False
         self.power.set_sensitive(not a.stopping and (a.connected or a.connecting or not a.busy))
         self.start.set_sensitive(not a.busy)
+        self.accounts_link.set_sensitive(not a.busy)
+        self.service_link.set_sensitive(not a.busy)
+        self.website_link.set_sensitive(not a.busy)
         self.settings_button.set_sensitive(not a.busy)
         self.retry.set_visible(bool(a.retries) and not a.busy)
         if a.retries:

@@ -2,20 +2,54 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
-## What was tested in 0.3.2
+## What was tested in 0.5.2
+
+All 246 distinct automated tests passed across unprivileged Linux and graphical Debian. The checks cover browsing, keeping just one file offline, reconnecting after a sibling changes and refusing a different item or a folder returned in place of a file. The recovery test checks that local edits remain in place. The GTK scenario declined the transfer prompts and checked that no file was fetched.
+
+A simulated 10,000-file account contained 1,000 files in one folder and 9,000 inside its subfolder. The parent listing and file manager view did not read the subfolder. Opening the subfolder made a listing request and fetched no file bodies. Keeping one file offline fetched only that file. Reconnecting after a change to a different file downloaded nothing. A one-time download left the offline selection unchanged. These checks used simulated data, with no live provider account.
+
+In the [offline editing scenario](screenshots.md#offline-files-and-conflicts) a local edit and a simulated cloud edit created a conflict on reconnect. Cancelling recovery preserved the local edit. Completing recovery kept that edit in **Recovered files** and restored the online version to the synced location.
+
+The 0.5.2 Debian package rebuilt byte for byte from the source tree. Upgrading from 0.3.2 through 0.5.1 to 0.5.2 in an isolated Debian 13 session preserved the sample preferences and pending edit. Launch, local error recording and removal also passed. Live cloud authorization and writes remain unverified.
+
+## What was tested in 0.5.1
+
+All 242 distinct automated tests passed across unprivileged Linux and graphical Debian sessions. The combined results cover each environment’s skips. The GTK browser sign-in scenario below passed again using simulated Google responses. The desktop scenario also covered Cinnamon and Nemo, cancellation, disconnect and provider switching.
+
+In a separate network-isolated session, the website-only button launched the registered HTTPS test handler with exactly `https://drive.google.com/`. Gclsync stayed disconnected. No client file read, account discovery, OAuth exchange or sync occurred. Opening **Setup help** made no external request. The Debian package included [the setup guide](../GOOGLE-SETUP.md) and no Google client JSON. Upgrading from 0.3.2 through 0.5.0 to 0.5.1 preserved a sample profile and pending edit through removal. The source archive rebuilt the package byte for byte.
+
+## What was tested in 0.5.0
+
+All 239 distinct automated tests passed across an unprivileged Linux session and an isolated graphical Debian session. Each environment covered the other’s skips. Tests include client file validation, OAuth state and PKCE, rejected callbacks, expiration, sign-in routing, stale requests and separation of offline profiles. The Cinnamon and Nemo scenario below also passed again.
+
+A separate GTK scenario used a real IPv4 loopback socket, a simulated browser and simulated Google responses. It checked startup, choosing a Desktop app client, persistence of the file path, sign-in, Drive listing, on-demand token renewal, cancellation, denied consent, disconnect, unchanged mounts and absence of token data in settings, logs and the account index. A D-Bus monitor observed no requests to GNOME Online Accounts in browser mode. Automatic fallback used a simulated missing service. No real account or Google API was contacted.
+
+A disposable Debian installation upgraded from 0.3.2 through 0.4.0 to 0.5.0. The package checks covered launch, removal and preservation of preferences and a pending offline edit. The archived source rebuilt the same Debian package byte for byte.
+
+## What was tested in 0.4.0
 
 Gclsync was developed for Volmar running Debian Cinnamon. The desktop checks used an isolated Debian 13 environment, Python 3.13 and a simulated cloud account.
 
 | Area | Evidence |
 | --- | --- |
-| Automated suite | 199 distinct tests passed across two environments. An unprivileged Linux user ran the installer checks and a graphical Debian session ran the GTK checks. |
+| Automated suite | 219 distinct tests passed across two environments. An unprivileged Linux user ran the installer checks and a graphical Debian session ran the GTK checks. |
 | Desktop | The Cinnamon XApp tray started disconnected. The test connected to a simulated Drive, opened an actual folder link in Nemo, handled an offline edit, cancelled and retried transfers, and revoked links on disconnect. |
-| Drag and drop | A regular user in a separate Cinnamon X11 session copied files in both directions between the simulated account and real Nemo windows and desktop icons. The test checked subfolder targeting, original files, exact contents and refusal to overwrite a local edit. |
+| GNOME Shell | GNOME Shell 48.7 on X11 with the AppIndicator extension displayed the icon, opened the window from the menu and updated a simulated download while the menu stayed open. Without the extension, tray-only startup exited and Alt+F4 quit the standalone window. |
+| Xfce | A real Xfce panel displayed the animated SVG, live progress, filenames with markup characters and the menu. Registration survived a late panel and panel restart. A hidden, disconnected instance exited after sustained host loss. |
+| KDE | Plasma 6.3.6 on X11 displayed the icon, status and menu. Clicking **Open Gclsync** launched the window. A separate test checked registration and removal with the KDE watcher. Dolphin opened file and folder references with spaces, punctuation and Unicode. These were isolated components without a full KDE login or KWin session. |
+| Wayland | Weston with GNOME session settings ran the GTK window without X11 or a tray host. Autostart exited, a second tray invocation did not raise the window, and closing the window quit cleanly. |
+| File managers | GIO opened a temporary listing in GNOME Files, Dolphin, Thunar and Nemo. Tests checked reference types, cleanup and the absence of new cloud mounts. Icon rendering varies by file manager. |
+| Diagnostics | Real Python process, thread, cleanup and GI callback exceptions produced local records. Tests checked privacy, rotation, unsafe links, clean exits, suppressed cancellations and unavailable storage. |
+| Drag and drop (0.3.2) | A regular user in a separate Cinnamon X11 session copied files in both directions between the simulated account and real Nemo windows and desktop icons. The test checked subfolder targeting, original files, exact contents and refusal to overwrite a local edit. |
 | Updates | Simulated GitHub requests covered stable version comparisons, redirects, size, checksum, invalid packages, cancellation and retry. GTK controls were exercised while disconnected. |
-| Packaging | The Debian package was rebuilt and compared byte for byte. Upgrading 0.3.1 to 0.3.2 in a disposable Debian 13 system preserved a sample profile and offline edit. Launch and removal also passed. |
+| Packaging | The Debian package was rebuilt and compared byte for byte. Upgrading from 0.3.2 through 0.3.3 to 0.4.0 in a disposable Debian 13 system preserved a sample profile and offline edit. Launch and removal also passed. |
 | Earlier migration checks (0.2.2) | Separate disposable installations of gsync 0.2.0 and ClySync 0.2.1 preserved preferences, account indexes and an edited offline file. The edit reached the simulated provider once. |
-| Palettes | All 28 Gruvbox and Srcery SVGs and their window colours were checked against the upstream swatches. Tested text pairs met 4.5∶1 contrast. The cloud outline, arrow and badge symbols met 3∶1 against their fills. |
-| Artwork | All 49 SVGs use the same circular arrow. The icon checks covered 504 renders across 14 sizes. The header, settings preview and welcome illustration matched direct SVG rendering at 1× and 2× scale. |
+| Palettes | The Gruvbox and Srcery icons and window colours were checked against the upstream swatches. Tested text pairs met 4.5∶1 contrast. The cloud outline, arrow and badge symbols met 3∶1 against their fills. |
+| Panel tooltip | With the pointer stationary on Cinnamon in 0.3.3, the tooltip updated through connection, progress, a stall, resumption, cancellation, retry availability, an error and disconnection. Tests cover filenames with markup characters, multiple uploads and unknown file sizes. |
+| Panel animation | The 0.3.3 Cinnamon panel test displayed all 18 frames in sequence over two full turns. Only the arrow rotates. Tests cover the GTK fallback, reduced motion, cancellation, stall and resume, and removal of the timer while idle. |
+| Artwork | All 151 SVGs use the same circular arrow. The icon checks covered 1,932 renders across 14 sizes. The header, settings preview and welcome illustration matched direct SVG rendering at 1× and 2× scale. |
+
+Debian 13’s Ayatana library prints a deprecation warning when it starts. The supported bindings in this environment still registered with the panel. Use window-only mode if the bindings are unavailable.
 
 Live account consent, real uploads, provider-specific server behaviour, physical display quality and power consumption on Volmar still need validation. The short idle check is useful for finding unexpected startup work. It cannot establish a battery-life figure.
 
@@ -57,8 +91,8 @@ Run the builder as your ordinary user with Python 3 and `dpkg-deb` installed. Th
 
 ```sh
 /usr/bin/python3 -IB packaging/build_deb.py
-(cd dist && sha256sum -c gclsync_0.3.2_all.deb.sha256)
-dpkg-deb --info dist/gclsync_0.3.2_all.deb
+(cd dist && sha256sum -c gclsync_0.5.2_all.deb.sha256)
+dpkg-deb --info dist/gclsync_0.5.2_all.deb
 ```
 
 For another version, substitute its filename. Use the same `SOURCE_DATE_EPOCH` and packaging tools for reproducible comparisons. The updater expects a published, stable GitHub release tagged `vX.Y.Z`, a single matching `gclsync_X.Y.Z_all.deb` asset and GitHub’s SHA-256 metadata. Keep the checksum sidecar with the package for manual verification.
@@ -70,11 +104,12 @@ For another version, substitute its filename. Use the same `SOURCE_DATE_EPOCH` a
 | [Desktop installer](../desktop.py) | Per-user launcher, autostart, MIME registration and migration checks |
 | [Application](../gclsync_app/app.py) and [actions](../gclsync_app/actions.py) | Tray state, background work, progress, retries and user commands |
 | [Client](../gclsync_app/client.py) and [offline store](../gclsync_app/offline.py) | Account separation, file identity, version checks and local recovery |
-| [Google sign-in](../gclsync_app/goa.py), [Drive](../gclsync_app/drive.py) and [other providers](../gclsync_app/providers.py) | Authentication and cloud operations |
+| [Browser sign-in](../gclsync_app/google_login.py), [callback](../gclsync_app/loopback.py), [Online Accounts](../gclsync_app/goa.py), [Drive](../gclsync_app/drive.py) and [other providers](../gclsync_app/providers.py) | Authentication and cloud operations |
 | [Network](../gclsync_app/network.py) and [partial downloads](../gclsync_app/partial.py) | Cancellation, timeouts and safe continuation |
 | [Drag and drop](../gclsync_app/drops.py) | Local file lists, drop targets and X11 direct-save gestures |
 | [Update checks](../gclsync_app/updates.py) and [Debian builder](../packaging/build_deb.py) | Stable releases, verified downloads and package layout |
-| [Nemo links](../gclsync_app/nemo.py) | Temporary local pages, opaque references and cleanup |
+| [Panel](../gclsync_app/panel.py) and [diagnostics](../gclsync_app/diagnostics.py) | Host selection, tray lifecycle, error hooks and local logs |
+| [File manager links](../gclsync_app/nemo.py) | Temporary local pages, opaque references and cleanup |
 | [Themes](../gclsync_app/themes.py) and [icon generator](../make-icons.py) | Palettes and bundled vector artwork |
 
 Rebuild the SVG variants after editing the generator, palettes or master illustration. Review the resulting diff and run the theme tests again.
@@ -94,4 +129,4 @@ git diff -- gclsync_app/icons
 6. Try a larger disposable transfer. Cancel it and inspect the destination before retrying. Check the resulting size and contents.
 7. Disconnect and confirm old links cannot reopen the connection.
 
-When reporting a problem, give the version, provider, desktop, reproduction steps and any redacted error text. Remove account details, private file names, tokens, app passwords and upload-session URLs from public reports.
+See [the error log guide](guide.md#error-log) for local diagnostics. When reporting a problem, give the version, provider, desktop, reproduction steps and any redacted error text. Remove account details, private file names, tokens, app passwords and upload-session URLs from public reports.

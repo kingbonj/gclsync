@@ -6,7 +6,7 @@ import os
 from urllib.parse import urlencode, urlsplit
 from gi.repository import Gtk, Gdk, GLib, Gio
 from .client import FOLDER, SHORTCUT, GOOGLE, EDITORS
-from . import themes
+from . import diagnostics, themes
 
 
 def web_link(f):
@@ -111,6 +111,10 @@ class Actions:
         else:
             self.update()
 
+    def open_drive_website(self):
+        """Use the browser's own Google session without connecting the sync client."""
+        self._launch("https://drive.google.com/")
+
     def open_accounts(self):
         from . import goa
 
@@ -129,19 +133,29 @@ class Actions:
 
         self.submit("Checking local Drive services", legacy.inspect, show)
 
+    @staticmethod
+    def _profile_label(profile):
+        if profile.get("provider", "google") != "google":
+            return profile["email"]
+        source = "Browser" if profile["id"].startswith("google-browser:") else "Online Accounts"
+        return profile["email"] + " · " + source
+
     def account_actions(self):
         rows = [
-            ("Online Accounts…", self.open_accounts),
+            ("GNOME Online Accounts…", self.open_accounts),
             ("Check previous Drive setup…", self.legacy_status),
         ]
         if self.options.provider != "google":
             rows = []
+        elif not self.connected:
+            rows.insert(0, ("Sign in with browser…", lambda: self.enable(browser=True)))
+            rows.append(("Open Drive website (no sync)", self.open_drive_website))
         rows.insert(0, ("Settings…", self.settings))
         if self.connected:
             rows.append(("Disconnect to switch account", self.disable))
         else:
             rows.extend(
-                ("Offline · " + p["email"], lambda p=p: self.offline_view(p))
+                ("Offline · " + self._profile_label(p), lambda p=p: self.offline_view(p))
                 for p in self.profiles
                 if p.get("provider", "google") == self.options.provider
             )
@@ -150,6 +164,7 @@ class Actions:
         rows += [
             None,
             ("Check for updates…", self.check_updates),
+            ("Error log…", self.error_log),
             ("About Gclsync", self.about),
             ("Quit Gclsync", self.shutdown),
         ]
@@ -234,15 +249,28 @@ class Actions:
             retry="update",
         )
 
+    def error_log(self):
+        path = diagnostics.log_path()
+        found = path.is_file() or path.with_name("errors.log.1").is_file()
+        detail = "Errors are recorded locally." if found else "No error log was found."
+        if self._dialog(
+            "Gclsync error log",
+            f"{detail}\n\n{path}\n\n"
+            "Logs include versions, error types and code locations. Nothing is sent automatically.",
+            accept="Open folder" if found else "Close",
+            cancel=found,
+        ) and found:
+            self._folder(path.parent)
+
     def about(self):
         from . import __version__
 
         self._dialog(
             "Gclsync  " + __version__,
-            "A cloud file companion for Cinnamon. Free software under the GNU GPL, version 3 or later.\n\n"
+            "A cloud file companion for Linux. Free software under the GNU GPL, version 3 or later.\n\n"
             "Connect when you need it. Sync now checks for remote changes. "
             "Only pinned files and folders are watched for edits while connected.\n\n"
-            "If Google Drive appears as a device in Nemo, turn off Files for Google "
+            "If Google Drive appears as a device in your file manager, turn off Files for Google "
             "in Online Accounts. Keep the account itself signed in.",
             accept="Close",
             cancel=False,
@@ -254,6 +282,7 @@ class Actions:
         try:
             goa.open_path(path)
         except goa.GoaError as exc:
+            diagnostics.record("open-folder", exc)
             self.message(str(exc))
 
     def _launch(self, uri):
@@ -360,7 +389,7 @@ class Actions:
         else:
             page = self.parent_id if self.view == "folder" else ":view-" + self.view
             args = (page, self.title, self.items)
-        self.submit("Preparing local links for Nemo", lambda: self.client.open_nemo(*args))
+        self.submit("Preparing local file links", lambda: self.client.open_nemo(*args))
 
     def from_nemo(self, f):
         if f.get("mimeType") == SHORTCUT:
@@ -504,15 +533,17 @@ class Actions:
             return
         if f["mimeType"] == FOLDER:
             info = (
-                "All supported items in this folder and its subfolders will be downloaded. "
-                "Local edits and new files inside the folder will upload while connected. "
-                "Google editor files are read-only exports. Deleting a copy locally never trashes the original."
+                "This downloads all supported files in this folder and its subfolders. "
+                "For just a few files, cancel and select them individually.\n\n"
+                "Sync and reconnect also download new files and resume pending downloads. "
+                "Local edits and new files upload while connected. Google editor exports are read-only."
             )
         elif f["mimeType"].startswith(GOOGLE):
             info = "A read-only export will be kept on this device. Edit the original in Google Drive."
         else:
             info = "Edits to this copy upload when connected. Local deletions never trash the original."
-        if self._dialog("Keep “" + f["name"] + "” offline?", info, accept="Keep offline"):
+        accept = "Keep entire folder offline" if f["mimeType"] == FOLDER else "Keep offline"
+        if self._dialog("Keep “" + f["name"] + "” offline?", info, accept=accept):
             self.local_work("pin", f)
 
     def unpin(self, f):
@@ -524,11 +555,17 @@ class Actions:
             self.local_work("unpin", f["id"])
 
     def recover(self, f):
+        folder = f["mimeType"] == FOLDER
+        detail = (
+            "This moves the local folder to Recovered files and downloads the entire online "
+            "folder again, including supported files in subfolders, if available."
+            if folder else
+            "Move your local version to Recovered files and fetch the current online version if available."
+        )
         if self._dialog(
             "Keep both versions?",
-            "Move your local version to Recovered files and fetch the current online version if available. "
-            "You can open Recovered files from the account menu.",
-            accept="Recover",
+            detail + " You can open Recovered files from the account menu.",
+            accept="Recover entire folder" if folder else "Recover",
         ):
             self.local_work("recover", f["id"])
 
@@ -645,7 +682,7 @@ class Actions:
         if pin:
             rows += [
                 ("Open offline copy", lambda: self.open_local(pin)),
-                ("Show in Nemo", lambda: self.open_local(pin, True)),
+                ("Show in file manager", lambda: self.open_local(pin, True)),
             ]
             if self.connected:
                 if pin["status"].startswith(("Conflict", "Error")):

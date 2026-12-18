@@ -2,23 +2,74 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Testing](testing.md)
 
-These captures show Gclsync 0.3.2 running in an isolated Debian Cinnamon desktop. The account, files and transfer events are simulated. Select a screenshot to open it at full size.
+These screenshots use simulated accounts and files. Select an image to see it at full size. The main window, settings, file operations and transfer examples were captured in Gclsync 0.5.2 on Debian Cinnamon. The desktop comparison shows 0.4.0, the animation and hover examples show 0.3.3, and the drag-and-drop and icon charts show 0.3.2.
+
+[Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
+
+## Google sign-in on any desktop
+
+Gclsync starts disconnected. [Set up Google Drive](../GOOGLE-SETUP.md) with GNOME Online Accounts or a Google Desktop app OAuth client you or your administrator supply. **Open Drive website (no sync)** uses your normal browser session and leaves the app disconnected.
+
+[![Gclsync on first launch with Connect Drive, Offline files and website-only access](screenshots/disconnected.png)](screenshots/disconnected.png)
+
+| Automatic sign-in | Browser sign-in |
+| --- | --- |
+| [![Automatic checks desktop accounts before a local client](screenshots/google-options.png)](screenshots/google-options.png) | [![Selecting a Google Desktop app client in Settings](screenshots/google-settings.png)](screenshots/google-settings.png) |
+| [![Setup help explaining two sync options and website-only access](screenshots/google-help.png)](screenshots/google-help.png) | [![Welcome screen with Web browser selected](screenshots/google-login.png)](screenshots/google-login.png) |
 
 ## From login to the first file
 
-At login the tray starts disconnected. Open **Offline files** to work locally, or connect to browse cloud files.
+Browsing a folder loads its listing. In this account only **Release notes.txt** has a local copy. To download a file once, choose **Save a copy** and save it outside any synced folder.
 
-[![Disconnected Google Drive page with Connect Drive and Offline files buttons](screenshots/disconnected.png)](screenshots/disconnected.png)
+[![My Drive showing seven online-only items and one file available offline](screenshots/drive.png)](screenshots/drive.png)
 
-The availability column distinguishes remote items from copies you can open offline. Here, only **Release notes.txt** has a local copy.
+## Offline files and conflicts
 
-[![My Drive showing online files and an offline copy](screenshots/drive.png)](screenshots/drive.png)
+Choosing **Available offline** on a folder includes supported files in every subfolder and future additions. For individual files, cancel the folder prompt, open the folder and select only the files you want.
+
+[![Confirmation before downloading the whole Camera uploads folder](screenshots/folder-confirmation.png)](screenshots/folder-confirmation.png)
+
+Here, **Release notes.txt** changed both locally and online. **Activity** explains the conflict. Open the file’s menu in **Offline files** to recover the two versions.
+
+| Offline copy | Conflict in Activity |
+| --- | --- |
+| [![File menu with Open offline copy and Make online only](screenshots/offline.png)](screenshots/offline.png) | [![Activity shows both copies changed and neither was overwritten](screenshots/activity.png)](screenshots/activity.png) |
+| **Recover versions** | **Keep both versions** |
+| [![Recover versions in the conflicting file’s menu](screenshots/conflict.png)](screenshots/conflict.png) | [![Confirmation before saving the local edit to Recovered files](screenshots/recover-file.png)](screenshots/recover-file.png) |
+
+[How sync and recovery work](guide.md#editing-offline-files)
+
+## Linux desktops
+
+This Wayland session has no tray. The account menu and window controls remain available. On Xfce, the title and first menu row update during a transfer.
+
+| Window on Wayland (Weston) | Transfer on the Xfce panel |
+| --- | --- |
+| [![Gclsync disconnected in a native Wayland window](screenshots/wayland.png)](screenshots/wayland.png) | [![Xfce tray reporting a download at 51 percent](screenshots/xfce-transfer.png)](screenshots/xfce-transfer.png) |
+
+GNOME Shell with the AppIndicator extension showed live progress in the menu. These three Wayland file managers opened the same two local Gclsync references. On this setup GNOME Files used a generic document icon.
+
+| GNOME Shell menu | Dolphin |
+| --- | --- |
+| [![GNOME Shell with a simulated download at 64 percent](screenshots/gnome-transfer.png)](screenshots/gnome-transfer.png) | [![Dolphin with temporary Gclsync links](screenshots/dolphin.png)](screenshots/dolphin.png) |
+| **GNOME Files** | **Thunar** |
+| [![GNOME Files with two Gclsync references](screenshots/nautilus.png)](screenshots/nautilus.png) | [![Thunar with a read-only Gclsync file and folder](screenshots/thunar.png)](screenshots/thunar.png) |
+
+The KDE Plasma panel shows the current connection state above **Open Gclsync**.
+
+[![KDE Plasma tray menu while disconnected](screenshots/plasma-menu.png)](screenshots/plasma-menu.png)
 
 ## The panel menu
 
-Right-click the icon to disable the connection, open Nemo, sync offline changes, check GitHub for updates or quit. The menu changes while a task is active.
+Hover over the icon to check progress without opening Gclsync. The tooltip updates while the pointer stays in place.
 
-[![Connected Cinnamon tray menu with Disable Drive, Browse My Drive in Nemo and Sync now](screenshots/tray.png)](screenshots/tray.png)
+| Transfer in progress | Connected and idle |
+| --- | --- |
+| [![Download tooltip showing the filename and 51% progress](screenshots/hover-active.png)](screenshots/hover-active.png) | [![Idle tooltip for Google Drive](screenshots/hover-idle.png)](screenshots/hover-idle.png) |
+
+Use the panel menu to disconnect, open your default file manager, sync offline changes, check GitHub for updates or quit. The menu changes while a task is active.
+
+[![Connected Cinnamon tray menu with Disable Drive, Browse My Drive in file manager and Sync now](screenshots/tray.png)](screenshots/tray.png)
 
 ## Drag and drop
 
@@ -53,7 +104,11 @@ Compare the same folder in each [Gruvbox and Srcery appearance](guide.md#appeara
 | --- | --- |
 | [![Dropbox session sign-in screen](screenshots/dropbox.png)](screenshots/dropbox.png) | [![Nextcloud app password sign-in screen](screenshots/nextcloud.png)](screenshots/nextcloud.png) |
 
-The central circular arrow stays the same. The small badge at the lower right shows the current state. The bottom row shows the ready icon at eight native sizes.
+The arrow inside the cloud turns anticlockwise while Gclsync works. The cloud and the small status badge stay still. When progress stalls, the arrow stops and the badge changes to pause.
+
+[Preview the moving panel icon in all six themes](screenshots/busy.png)
+
+The bottom row below shows the ready icon at eight native sizes.
 
 [![Icon comparison across the ChromeOS, Gruvbox and Srcery themes, with disconnected, ready, working, waiting and error states](screenshots/icons.png)](screenshots/icons.png)
 

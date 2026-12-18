@@ -2,25 +2,29 @@
 
 [Overview](../README.md) · [Screenshots](screenshots.md) · [Testing](testing.md)
 
-Gclsync is a small GTK 3 cloud file companion for Debian Cinnamon. Select Google Drive, Dropbox or Nextcloud in **Settings**. It starts disconnected on every login, even if it was connected at logout. The app never mounts a cloud filesystem, changes Nemo or starts a local file server.
+Gclsync is a small GTK 3 cloud file companion for Linux desktops. Select Google Drive, Dropbox or Nextcloud in **Settings**. It starts disconnected on every login, even if it was connected at logout. The app never mounts a cloud filesystem, modifies your file manager or starts a local file server.
+
+**Google Drive requires your own setup.** Use GNOME Online Accounts for sync without a personal Google Cloud project, or supply a Google Desktop app OAuth client for browser sync. **Open Drive website (no sync)** works with an ordinary Google login. See [Google setup on Linux](../GOOGLE-SETUP.md).
 
 ## Install or upgrade
 
+For other distributions, follow [the per-user source instructions](#per-user-installation-from-source). The package downloader currently offers Debian packages only.
+
 ### Debian package
 
-Download the `.deb` from [GitHub Releases](https://github.com/kingbonj/gclsync/releases/latest). Quit Gclsync, then open the package with your Debian package manager. For version 0.3.2, you can also run this command in the download directory.
+Download [Gclsync 0.5.2](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb) and its [SHA-256 checksum](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb.sha256) to the same directory. Quit Gclsync before upgrading. Run these commands in that directory. If the checksum fails, stop and download both files again.
 
 ```sh
-sudo apt install ./gclsync_0.3.2_all.deb
+sha256sum -c gclsync_0.5.2_all.deb.sha256 && sudo apt install ./gclsync_0.5.2_all.deb
 ```
 
-Use the filename of the package you downloaded. Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
+Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
 
 **Moving from a per-user installation?** Quit the tray and run `sh uninstall.sh` in the source checkout as your normal user before installing the Debian package. This removes the old launcher and desktop entries while keeping your files, preferences and account index. Otherwise the per-user entries can hide a system update. If you still have gsync or ClySync, use the per-user migration below first, then uninstall that per-user copy.
 
 ### Per-user installation from source
 
-Quit gsync, ClySync or Gclsync first. Close any offline files you are editing. Install the [Debian dependencies](../README.md#install) first. Run these commands in your checkout or extracted source directory as the regular desktop user.
+Quit gsync, ClySync or Gclsync first. Close any offline files you are editing. Install the dependencies listed below for your distribution. Run these commands in your checkout or extracted source directory as the regular desktop user.
 
 ```sh
 /usr/bin/python3 -B -m gclsync_app --check
@@ -28,17 +32,32 @@ sh install.sh
 ~/.local/bin/gclsync
 ```
 
-When upgrading from Volmar gsync 0.2.0 or ClySync 0.2.1, install Gclsync **before** uninstalling the earlier version. The installer verifies the old installation, moves settings and data from the `gsync` or `clysync` directories to `gclsync` in place, and removes the old launcher and desktop entries. This preserves offline edits, account indexes and recovered files. The installer stops before making changes if it detects both earlier installations, overlapping profiles or edits to a managed file. Keep a backup of your offline work. If you already removed the old installer and its record, Gclsync leaves that profile alone. Reopen temporary Nemo views from Gclsync after connecting.
+When upgrading from Volmar gsync 0.2.0 or ClySync 0.2.1, install Gclsync **before** uninstalling the earlier version. The installer verifies the old installation, moves settings and data from the `gsync` or `clysync` directories to `gclsync` in place, and removes the old launcher and desktop entries. This preserves offline edits, account indexes and recovered files. The installer stops before making changes if it detects both earlier installations, overlapping profiles or edits to a managed file. Keep a backup of your offline work. If you already removed the old installer and its record, Gclsync leaves that profile alone. Reopen temporary file manager views from Gclsync after connecting.
 
-The read-only check looks for the older Volmar rclone service, reconnect timer and existing rclone mounts. Those can run independently of Gclsync. Check for pending uploads in the older client before retiring its service or timer. Do not force an unmount or delete its cache. The installer leaves existing cloud services, bookmarks, credentials, uploads and Nemo settings alone.
+The read-only check looks for the older Volmar rclone service, reconnect timer and existing rclone mounts. Those can run independently of Gclsync. Check for pending uploads in the older client before retiring its service or timer. Do not force an unmount or delete its cache. The installer leaves existing cloud services, bookmarks, credentials, uploads and file manager settings alone.
 
-The runtime uses Debian’s Python 3, PyGObject, GTK 3, GLib/GIO, XApp, requests and urllib3. Install packages through Debian if missing. The package names are `python3`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-xapp-1.0`, `python3-requests`, `python3-urllib3`, `python3-xlib`, `ca-certificates`, `librsvg2-common`, `nemo`, `shared-mime-info` and `desktop-file-utils`. For Google sign-in use `gnome-online-accounts` and a settings frontend such as `gnome-online-accounts-gtk`. Cinnamon's XApp Status Applet displays the panel icon. No separate cloud SDK, web engine, FUSE driver or scheduled job is required.
+Use your distribution’s system Python 3.10 or newer with PyGObject, GTK 3, GLib/GIO, Requests, urllib3, CA certificates and SVG support. The installer also needs the shared MIME database and desktop-file-utils. On Debian, install `python3`, `python3-gi`, `gir1.2-gtk-3.0`, `python3-requests`, `python3-urllib3`, `ca-certificates`, `librsvg2-common`, `hicolor-icon-theme`, `shared-mime-info` and `desktop-file-utils`. Other distributions use different package names. The installer expects `/usr/bin/python3` and standard XDG desktop utilities.
+
+## Linux desktops
+
+| Desktop | How to open Gclsync |
+| --- | --- |
+| Cinnamon X11 | Keep the XApp Status Applet and XApp bindings enabled. The Debian bindings are `gir1.2-xapp-1.0`. |
+| KDE Plasma, Xfce and other StatusNotifierItem panels | Use the tray menu with the Ayatana AppIndicator 3 or compatible AppIndicator 3 bindings. On Debian, install `gir1.2-ayatanaappindicator3-0.1`. |
+| GNOME Shell | Launch Gclsync from Applications. For a panel icon, also enable a compatible [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) and install the indicator bindings. |
+| Other desktops | The window works without a panel. A compatible legacy X11 tray can display a GTK status icon. |
+
+The login entry starts disconnected. It allows about eight seconds for the panel to register. With no host and no work, the hidden instance exits. You can open Gclsync at any time from Applications. Closing the window hides it when a tray is available. In window-only mode, closing quits the app and asks first if connected or working. If a panel goes away during a job, Gclsync waits briefly for it to restart, then brings the window back so you can monitor the transfer.
+
+GNOME Online Accounts is optional. Google Drive can use [browser sign-in](#google-sign-in-without-gnome) on any supported desktop. To reuse an existing GNOME login, install `gnome-online-accounts` and a frontend such as `gnome-online-accounts-gtk`. Gclsync cannot read KDE’s native Online Accounts store. Dropbox and Nextcloud need neither service. No separate cloud SDK, web engine, FUSE driver or scheduled job is required.
+
+## Installation paths and removal
 
 The installer puts the program in `~/.local/lib/volmar-gclsync`, the launcher in `~/.local/bin` and desktop entries under the user's XDG directories. It registers two link formats, a menu entry and the disconnected tray autostart entry. It will refuse to overwrite unfamiliar or locally modified files. Upgrade by rerunning the installer. To uninstall, quit and run `sh uninstall.sh`. Settings, offline files and recovered work are preserved.
 
 ## Check for updates
 
-Right-click the Cinnamon panel icon or open the account menu and choose **Check for updates…**. Gclsync contacts the public [kingbonj/gclsync releases page](https://github.com/kingbonj/gclsync/releases) through the GitHub API. This works while disconnected from cloud storage. There is no scheduled check or startup request.
+Open the panel or account menu and choose **Check for updates…**. Gclsync contacts the public [kingbonj/gclsync releases page](https://github.com/kingbonj/gclsync/releases) through the GitHub API. This works while disconnected from cloud storage. There is no scheduled check or startup request.
 
 If a newer stable version is available, review the version, filename and size. Select **Download .deb**, then choose a local folder. The footer shows progress and lets you cancel. Gclsync checks the size, SHA-256 digest supplied by GitHub and Debian package header before saving the file. Choose another folder if a file with that name already exists. A failed or cancelled download can be retried from the beginning.
 
@@ -48,11 +67,21 @@ After verification, choose **Open folder** to find the package. Quit Gclsync bef
 
 Use the gear in the header or **Settings** in the tray. You can connect one account at a time. Switching requires disconnecting first. Save changes and choose **Connect**. Saving settings alone never starts a connection.
 
-- **Google Drive** uses GNOME Online Accounts. Choose between Google accounts at connection time. Keep your Google login and switch off **Files** for Google in Online Accounts if GNOME otherwise advertises a Drive device. If Drive consent is missing, refresh your Google sign-in there. Gclsync never needs the GOA Files volume.
+- **Google Drive** defaults to **Automatic**. On Connect it checks for Google logins in GNOME Online Accounts. If none are available it starts browser sign-in with a configured client or opens setup. **Web browser** skips account discovery. **GNOME Online Accounts** uses only the desktop login. If Google Drive appears as a removable device, switch off **Files** for Google in Online Accounts while keeping the account signed in. If an existing login needs consent, renew it there or choose browser sign-in explicitly.
 - **Dropbox** supports browser sign-in using a public Dropbox app key. Create a scoped app in the [Dropbox App Console](https://www.dropbox.com/developers/apps), choosing Full Dropbox for the entire account or App folder for narrower access. Enable account information read access, file metadata read and write, and file content read and write. Enter the public app key in Settings. On connection, authorize in the browser and paste the returned single-use authorization code. The app uses [OAuth with PKCE](https://developers.dropbox.com/oauth-guide). There is no bundled Dropbox client registration. Alternatively leave the key blank and enter a short-lived scoped API access token in the connection prompt. Never enter an app secret or account password.
 - **Nextcloud** uses the HTTPS installation URL, including any installation subdirectory, and your username. For example, enter `https://cloud.example.org/nextcloud`. At connection time use a dedicated app password from your account's security settings. Use a trusted server with a valid TLS certificate. WebDAV, OCS and stable file IDs are required. Availability of search and favourites depends on the server. Gclsync does not expose a Nextcloud delete action because server-side recovery cannot be assumed.
 
-Settings persist the selected provider, public app key, Nextcloud URL and username, palette and light/dark selection in `$XDG_CONFIG_HOME/gclsync/settings.json` (normally `~/.config/gclsync/settings.json`). Dropbox and Nextcloud credentials last for the connection and must be supplied again after disconnecting. GOA manages the Google login. The app does not save passwords, access codes, OAuth tokens or upload URLs to its settings or activity history.
+Settings persist the selected provider, Google sign-in method and optional client file path, public Dropbox app key, Nextcloud URL and username, palette and light/dark selection in `$XDG_CONFIG_HOME/gclsync/settings.json` (normally `~/.config/gclsync/settings.json`). Dropbox and Nextcloud credentials last for the connection and must be supplied again after disconnecting. The app does not save passwords, access codes, OAuth tokens or upload URLs to its settings or activity history.
+
+## Google sign-in without GNOME
+
+On Cinnamon, KDE Plasma or Xfce, you can add Google with a standalone GNOME Online Accounts frontend such as `gnome-online-accounts-gtk`. This uses the same account service as GNOME Settings. You can leave **Files** switched off to avoid a separate Drive device.
+
+For sync without the desktop accounts service, choose **Sign in with browser**. You or your administrator must provide a Google Desktop app OAuth client. Gclsync includes no shared Google credentials and runs no hosted login service. It sends authorization and token requests directly to Google. An ordinary website login alone cannot authorize sync.
+
+To use only the website, choose **Open Drive website (no sync)**. Your default browser opens Google Drive and Gclsync stays disconnected.
+
+For details, see [Google setup on Linux](../GOOGLE-SETUP.md) or choose **Settings → Google Drive → Setup help**. The Debian package also installs the guide at `/usr/share/doc/gclsync/GOOGLE-SETUP.md`. Browser and desktop profiles have separate offline files. Sync pending edits with the original profile before switching.
 
 ## Appearance and activity
 
@@ -67,35 +96,70 @@ In **Settings → Appearance**, click a tile to preview the window, menus and pa
 
 The four-colour circular arrow inside the cloud is the Gclsync logo. The smaller badge at the lower right shows the status. A minus means disconnected, a tick means ready, a small arrow means working, pause means waiting or disconnecting, and an exclamation mark means a task needs attention.
 
-The five panel icons use a 24-unit SVG grid with a separate layout for the status badge. Cinnamon renders the vector at the requested panel size. GTK scales the header and settings icons for the current monitor.
+Hover over the panel icon to see the current operation. Transfers show the file name, bytes transferred and percentage when the size is known. If a transfer stalls, the tooltip keeps the last reported progress. When no work is running, it shows **Idle** and the connected service, **Disconnected**, or an error with retry availability.
 
-Left-click the tray to open Gclsync. The context menu enables or disables the service, opens Nemo and offline files, syncs, cancels, retries or quits. Closing the window keeps the tray alive. While idle, Gclsync runs no periodic remote checks, token-refresh timer or background sync loop. HTTP pools are released after each operation. File monitors exist only for offline copies while connected.
+During transfers, sync and file operations, the four-colour arrow in the panel turns anticlockwise. The cloud and badge stay still. The arrow stops when the job completes, stalls, fails or is cancelled. If the transfer resumes, so does the animation. With desktop animations disabled, the working badge stays visible without motion.
 
-## Browse with Nemo
+Panels control the icon size and whether hover text appears. The AppIndicator menu repeats the current status for panels that hide tooltips. The app uses bundled vector frames and removes the animation timer when work stops. The window and launcher logos stay still.
 
-**Open in Nemo** presents a local, read-only page of temporary references. Double-click a folder link to request its children. A file link offers the available viewing, download and offline actions. References contain random identifiers and expire on disconnect. Copying one copies only the link. Use **Save a copy** for a standalone file.
+Choose **Open Gclsync** in the tray menu, or click the icon on panels that support direct activation. The menu can connect, disconnect, open local folders, sync, cancel, retry or quit. While idle, Gclsync runs no periodic remote checks, token-refresh timer or background sync loop. HTTP pools are released after each operation. File monitors exist only for offline copies while connected.
+
+## Browse with your file manager
+
+**Open in file manager** uses the desktop’s default folder handler, such as Dolphin, GNOME Files, Nemo or Thunar. It opens a local, read-only page of temporary references. Double-click a folder link to request its children. A file link offers the available viewing, download and offline actions. References contain random identifiers and expire on disconnect. Copying one copies only the link. Use **Save a copy** for a standalone file.
 
 Use **New** and the item menu to upload, create folders, rename, copy or move. For moves, select **Move to**, open the destination and choose **New → Move here**. Google supports shared drives, sharing, native editor documents, stars and trash. Other providers display only supported controls. Dropbox deletion is explicitly confirmed and is subject to Dropbox retention.
 
 ## Drag and drop
 
-**Upload from the desktop or Nemo.** Connect, open a cloud folder in Gclsync and drag one or more local files into the list. Drop on a folder row to target that subfolder. The banner shows the destination. Review the account, folder and files, then choose **Upload**. Cancelling the prompt sends no files. A drop copies files and leaves the originals where they were.
+**Upload from the desktop or file manager.** Connect, open a cloud folder in Gclsync and drag one or more local files into the list. Drop on a folder row to target that subfolder. The banner shows the destination. Review the account, folder and files, then choose **Upload**. Cancelling the prompt sends no files. A drop copies files and leaves the originals where they were.
 
-**Download to the desktop or Nemo.** On Cinnamon X11, drag a downloadable file from Gclsync onto the desktop background or an open local folder in Nemo. Follow the transfer in Gclsync. The destination file appears when the transfer completes. The cloud copy stays in place. To choose another name, use **Save a copy…**.
+**Download on X11.** On Cinnamon X11, drag a downloadable file from Gclsync onto the desktop background or an open local folder in Nemo. Follow the transfer in Gclsync. The destination file appears when the transfer completes. The cloud copy stays in place. To choose another name, use **Save a copy…**.
 
 - Upload up to 500 ordinary local files per drop. Folder trees, symbolic links, web addresses and temporary cloud links are excluded.
 - Drag out one cloud file at a time. Supported Google editor documents use their export format. Open a shortcut’s target before downloading it.
-- Direct save requires an X11 file manager that supports X Direct Save. Use a visible local destination without symlinks. Gclsync refuses to overwrite existing files. Use **Save a copy…** on other desktops.
+- Direct save requires Python Xlib (`python3-xlib` on Debian) and an X11 file manager that supports X Direct Save. Use a visible local destination without symlinks. Gclsync refuses to overwrite existing files. Use **Save a copy…** on Wayland and other desktops without direct save.
 - A drag makes a separate copy. Use **Available offline** if you want Gclsync to track subsequent edits.
-- The temporary Nemo view contains references. Start cloud downloads from Gclsync itself.
+- The temporary file manager view contains references. Start cloud downloads from Gclsync itself.
 
 ## Offline files and recovery
 
-Choose **Available offline** to copy a file or a whole folder. While connected, edits are grouped after a 2.2-second quiet period. New ordinary files inside a pinned folder can be uploaded to its online location, including a shared folder. New files directly in the top-level offline directory are ignored. Choose **Sync now** from the tray menu to reconcile changes on the server. Reconnection also checks changes made while disconnected. A normal online listing fetches metadata only.
+Browsing a folder loads the listing for that folder. Gclsync requests metadata such as names, sizes and modification dates. It does not download the files or open subfolders until you ask. File manager views use temporary references. A browser preview can use additional data in your browser.
 
-Local deletions never automatically trash online items. Make moves or renames through the app. Local safe names may survive a cloud rename. Folder shortcuts are skipped to avoid silently fetching unrelated trees. Pin the target explicitly. Google editor files use read-only exports. Hidden and temporary files are excluded from new uploads.
+| What you choose | What Gclsync downloads |
+| --- | --- |
+| **Save a copy** or drop a file onto a supported desktop | One copy of that file. Save it outside synced folders to keep it independent. |
+| **Available offline** on a file | That file and subsequent changes. Other files in the same folder stay online unless selected separately. |
+| **Available offline** on a folder | After confirmation, all supported files in that folder and its subfolders, including future additions. For a few files, open the folder and select those files individually. |
+| **Sync now**, **Sync and refresh** or reconnect | New or changed content within existing offline selections. A cancelled folder transfer can resume. Cancelling stops the current transfer and leaves the folder selected. |
 
-**Make online only** checks the remote version, local file and directory identity before removing a clean copy. Unpin a folder at its root. **Recover versions** moves local work to **Recovered files** before fetching the remote version if accessible. Conflicts and unexpected directory replacements require review. A binary replacement needs a safe provider version. Never rely on a client check alone to serialize concurrent writers. Keep backups of important files.
+If the provider returns a different item or changes a file into a folder, Gclsync stops that offline operation. Refresh and review your selection. **Recover versions** on a folder can download the whole folder again. Gclsync asks for confirmation first.
+
+[See the folder confirmation and recovery screens](screenshots.md#offline-files-and-conflicts)
+
+### Editing offline files
+
+Open **Offline files** and choose **Open offline copy** from the file’s menu. Save your edits in place. For ordinary, writable files, Gclsync checks the remote version before updating the same cloud file.
+
+| What changed | What happens |
+| --- | --- |
+| You save while connected | After about 2.2 seconds without further file events, Gclsync checks the edit and uploads changed content if the remote version is safe to update. |
+| You save while disconnected | The edit stays on this computer. Reconnect to the same account and sign-in method to sync it. |
+| Only the online file changed | Reconnect or choose **Sync now** to update the offline copy. |
+| Both copies changed independently | Gclsync reports a conflict in **Activity** and leaves both versions in place for review. |
+| You delete the local copy | The cloud original stays online. To stop keeping a copy, use **Make online only**. |
+
+**Google Docs, Sheets and Slides** are read-only exports. Edit the original in your browser. Gclsync cannot write a changed export back to a native Google document.
+
+**Offline folders** also track new ordinary files inside them. Those files can upload to the online folder, including a shared folder. New files directly in the top-level offline directory are ignored. Folder shortcuts are skipped, and hidden and temporary files are excluded from new uploads. Use Gclsync for moves and renames.
+
+### Keeping both versions
+
+1. Open **Activity** to identify the conflict. Back up important work before resolving it.
+2. In **Offline files**, open the affected file’s menu and choose **Recover versions…**. Check the name and confirm. For a folder, recovery can download the entire tree again.
+3. Find your local edit under **Recovered files** in the account menu. If the online version is available, it becomes the synced copy. Compare the two files and merge any changes you want to keep.
+
+**Make online only** verifies that the remote copy is current before removing a clean local copy. For a folder, use this action on the folder you originally selected. Unsynced edits or a changed folder can block removal.
 
 ## Failed and interrupted transfers
 
@@ -113,14 +177,22 @@ Retry information is scoped to the live connection. Disconnect and quit release 
 
 ## Local storage and privacy
 
-User files and the offline index are under `$XDG_DATA_HOME/gclsync`, normally `~/.local/share/gclsync`. Separate account directories contain **Files**, **Recovered** and transfer workspaces. The account index contains account identifiers, labels and email addresses. User permissions and any device encryption protect these local files. Nemo pages live under `$XDG_RUNTIME_DIR`. If Gclsync warns of unexpected files there, copy them to a permanent folder before logout. The activity list is held in memory.
+User files and the offline index are under `$XDG_DATA_HOME/gclsync`, normally `~/.local/share/gclsync`. Separate account directories contain **Files**, **Recovered** and transfer workspaces. The account index contains account identifiers, labels and email addresses. User permissions and any device encryption protect these local files. Temporary browsing folders live under `$XDG_RUNTIME_DIR`. If Gclsync warns of unexpected files there, copy them to a permanent folder before logout. The activity list is held in memory.
+
+## Error log
+
+Open **Account → Error log…** for the log location and **Open folder** if a log exists. After a crash, look in `$XDG_STATE_HOME/gclsync/errors.log` or the default `~/.local/state/gclsync/errors.log`. Gclsync creates the file only on an error and keeps one previous file named `errors.log.1`. Each file is limited to 128 KiB and readable only by its owner.
+
+Entries include UTC time, application and Python versions, the stage, exception type, operating system error number when available and recent code locations. The logger omits exception text, paths, file contents, account details and credentials. It does not send reports or run a background task. Use **Activity** to see the current session’s user-facing failure details. Review logs before sharing them.
+
+Unhandled Python exceptions, GTK callback errors, worker failures and selected handled errors are covered. A native library crash, a forced process kill or a power loss can prevent Python from recording anything. Check the operating system’s journal or crash reporter in those cases.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| No tray icon | Enable Cinnamon’s XApp Status Applet, then launch `~/.local/bin/gclsync`. |
-| Drive appears as a removable device | Run `~/.local/bin/gclsync --check`. Check the Google **Files** switch in Online Accounts and look for older mount services. Protect pending work before changing them. |
-| A Nemo link expired | Reconnect, return to the folder in Gclsync and choose **Open in Nemo** again. |
+| No tray icon | Open Gclsync from Applications and check [panel support](#linux-desktops). |
+| Drive appears as a removable device | Run `gclsync --check` using your installed launcher. Check the Google **Files** switch in Online Accounts and look for older mount services. Protect pending work before changing them. |
+| A file manager link expired | Reconnect, return to the folder in Gclsync and choose **Open in file manager** again. |
 | An edit exists on both sides | Save separate copies before choosing **Recover versions**. Check **Recovered files** in the account menu. |
 | The installer found a modified file | Preserve the reported file and review the changes. Use the original XDG directories for updates. |

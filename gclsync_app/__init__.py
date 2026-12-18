@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A manually connected cloud file companion for Debian Cinnamon."""
+"""A manually connected cloud file companion for Linux."""
 
-__version__ = "0.3.2"
+__version__ = "0.5.2"

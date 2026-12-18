@@ -23,7 +23,9 @@ class UserError(Exception):
 
 def identity(account):
     provider = getattr(account, "provider", "google")
-    if provider != "google":
+    # API-backed logins supply an immutable, namespaced provider ID.
+    # Preserve all existing Online Accounts profile keys verbatim.
+    if hasattr(account, "provider"):
         return {
             "id": account.id,
             "label": account.label,
@@ -68,10 +70,7 @@ class Client:
     def discover(self):
         from . import goa
 
-        choices = goa.accounts()
-        if not choices:
-            raise UserError("Open Online Accounts and add a Google account, then try again.")
-        return choices
+        return goa.accounts()
 
     def _saved(self):
         try:
@@ -93,11 +92,12 @@ class Client:
 
         if self.account:
             raise UserError("Disconnect the current account first.")
+        from .google_login import BrowserLogin
         from .login import Login
 
         self.progress("Checking your account", 0, 0)
         try:
-            if isinstance(account, Login):
+            if isinstance(account, (Login, BrowserLogin)):
                 self.token = account
                 self.api = account.open(self.progress, self.cancel)
                 self.info = self.api.about()

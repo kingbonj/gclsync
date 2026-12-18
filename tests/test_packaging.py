@@ -81,8 +81,23 @@ class PackagingTests(unittest.TestCase):
         for field, value in (("Package", "gclsync"), ("Version", __version__), ("Architecture", "all")):
             self.assertEqual(self.command("dpkg-deb", "-f", self.deb, field).decode().strip(), value)
         depends = self.command("dpkg-deb", "-f", self.deb, "Depends").decode()
-        for dependency in ("python3-gi", "python3-xlib", "gir1.2-xapp-1.0", "nemo"):
+        for dependency in ("python3-gi", "gir1.2-gtk-3.0", "python3-requests"):
             self.assertIn(dependency, depends)
+        for optional in ("nemo", "python3-xlib", "gir1.2-xapp", "ayatana", "gnome-online-accounts"):
+            self.assertNotIn(optional, depends)
+        recommends = self.command("dpkg-deb", "-f", self.deb, "Recommends").decode()
+        self.assertIn("gir1.2-ayatanaappindicator3-0.1", recommends)
+        self.assertNotIn("gnome-online-accounts", recommends)
+        self.assertIn("gnome-online-accounts", self.command("dpkg-deb", "-f", self.deb, "Suggests").decode())
+
+    def test_google_setup_is_documented_without_shipping_client_files(self):
+        guide = self.tree / "usr/share/doc/gclsync/GOOGLE-SETUP.md"
+        self.assertEqual(guide.read_bytes(), (SOURCE / "GOOGLE-SETUP.md").read_bytes())
+        self.assertIn("GNOME Online Accounts", guide.read_text())
+        self.assertIn("No Google client credentials", self.command(
+            "dpkg-deb", "-f", self.deb, "Description"
+        ).decode())
+        self.assertFalse(list(self.tree.rglob("*.json")))
 
     def test_desktop_registration_and_runtime(self):
         share = self.tree / "usr/share"
@@ -90,7 +105,7 @@ class PackagingTests(unittest.TestCase):
         tray = self.tree / f"etc/xdg/autostart/{APP}.desktop"
         self.assertIn('Exec="/usr/bin/gclsync" %F\n', menu.read_text())
         self.assertIn('Exec="/usr/bin/gclsync" --tray\n', tray.read_text())
-        self.assertIn("OnlyShowIn=X-Cinnamon;", tray.read_text())
+        self.assertNotIn("OnlyShowIn=", tray.read_text())
         if shutil.which("desktop-file-validate"):
             self.command("desktop-file-validate", menu, tray)
         self.assertIn("*.gclsync-folder", (share / f"mime/packages/{APP}.xml").read_text())

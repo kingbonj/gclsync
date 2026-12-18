@@ -6,6 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 NAMES = {"gruvbox": "Gruvbox", "srcery": "Srcery", "chromeos": "ChromeOS"}
 STATES = ("off", "ready", "busy", "waiting", "error")
+BUSY_FRAMES = 18
 _ROLES = (
     "base side bar ink muted line control hover selected accent primary onprimary "
     "green amber red violet blue success error_text"
@@ -75,6 +76,12 @@ def tray_icon(theme, dark, state):
         state = "off"
     variant = theme + ("-dark" if dark else "-light")
     return HERE / "icons" / variant / (state + ".svg")
+
+
+def busy_frames(theme, dark):
+    """XApp needs a separate, stable file name for each frame."""
+    first = tray_icon(theme, dark, "busy")
+    return (first, *(first.with_name(f"busy-{i:02}.svg") for i in range(1, BUSY_FRAMES)))
 
 
 def stylesheet(theme, dark):

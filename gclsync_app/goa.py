@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lazy GNOME Google login for the Drive API and a local-only Nemo launcher.
+"""Lazy GNOME Google login for the Drive API and the local file manager.
 
 Nothing contacts Online Accounts until the user selects Connect. The OAuth
 interface works independently of the desktop's Files integration. File
@@ -161,17 +161,18 @@ def _launch(command, *args):
 
 
 def open_accounts():
-    """Use Volmar's XApp Online Accounts frontend when available."""
+    """Use a standalone Online Accounts frontend outside GNOME."""
     if shutil.which("gnome-online-accounts-gtk"):
         _launch("gnome-online-accounts-gtk")
     elif shutil.which("gnome-control-center"):
         _launch("gnome-control-center", "online-accounts")
     else:
-        raise GoaError("Install gnome-online-accounts-gtk to manage your Google login.")
+        raise GoaError("Add Google in GNOME Settings or install gnome-online-accounts-gtk. "
+                       "For browser sync, supply your own OAuth client in Gclsync Settings.")
 
 
 def open_path(path):
-    """Open a regular local directory by pathname. Never hand Nemo a URI."""
+    """Give the default directory handler only a validated local folder."""
     target = Path(path).expanduser()
     if (
         not target.is_absolute()
@@ -192,4 +193,12 @@ def open_path(path):
             raise GoaError("The local folder is unavailable.")
     except (ValueError, OSError):
         raise GoaError("The local folder is unavailable.") from None
-    _launch("nemo", str(target))
+    Gio, GLib = _gio()
+    try:
+        manager = Gio.AppInfo.get_default_for_type("inode/directory", False)
+        if not manager or manager.get_id() == "org.volmar.gclsync.desktop":
+            raise GoaError("Choose a default file manager for local folders in desktop settings.")
+        if not manager.launch([Gio.File.new_for_path(str(target))], None):
+            raise GoaError("The file manager could not open this folder.")
+    except GLib.Error:
+        raise GoaError("The file manager could not open this folder.") from None
