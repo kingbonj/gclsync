@@ -90,6 +90,12 @@ class PackagingTests(unittest.TestCase):
         self.assertNotIn("gnome-online-accounts", recommends)
         self.assertIn("gnome-online-accounts", self.command("dpkg-deb", "-f", self.deb, "Suggests").decode())
 
+    def test_onedrive_backend_and_setup_are_included(self):
+        guide = self.tree / "usr/share/doc/gclsync/ONEDRIVE-SETUP.md"
+        self.assertEqual(guide.read_bytes(), (SOURCE / "ONEDRIVE-SETUP.md").read_bytes())
+        for file in ("onedrive.py", "microsoft_login.py"):
+            self.assertTrue((self.tree / "usr/share/gclsync/gclsync_app" / file).is_file())
+
     def test_google_setup_is_documented_without_shipping_client_files(self):
         guide = self.tree / "usr/share/doc/gclsync/GOOGLE-SETUP.md"
         self.assertEqual(guide.read_bytes(), (SOURCE / "GOOGLE-SETUP.md").read_bytes())

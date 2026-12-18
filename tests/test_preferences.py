@@ -39,6 +39,21 @@ class PrefTests(unittest.TestCase):
                 self.assertEqual(preferences.load(), expected)
                 self.assertEqual(preferences.path().stat().st_mode & 0o777, 0o600)
 
+    def test_old_settings_and_multiple_service_configuration(self):
+        preferences.save(preferences.Options())
+        preferences.path().write_text('{"provider":"dropbox","app_key":"examplekey"}')
+        self.assertEqual(preferences.load().onedrive_client_id, "")
+        options = preferences.Options(
+            provider="onedrive", onedrive_client_id="11111111-2222-4333-8444-555555555555",
+            google_auth="browser", google_client_file="/home/demo/client.json",
+            app_key="examplekey", server="https://nextcloud.example.org", username="demo",
+        )
+        preferences.save(options)
+        self.assertEqual(preferences.load(), options)
+        with self.assertRaises(UserError):
+            preferences.save(preferences.Options(provider="onedrive", onedrive_client_id="a secret"))
+        self.assertEqual(preferences.load(), options)
+
     def test_rejects_unsafe_settings(self):
         for url in [
             "file:///tmp/nc",

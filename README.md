@@ -4,27 +4,41 @@
 
 <h1 align="center">Gclsync</h1>
 
-<p align="center">On-demand access to Google Drive, Dropbox and Nextcloud for Linux desktops.</p>
+<p align="center">On-demand access to Google Drive, OneDrive, Dropbox and Nextcloud for Linux desktops.</p>
 
 <p align="center">
-  <a href="https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb"><strong>Download 0.5.2 (.deb)</strong></a> ·
+  <a href="https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb"><strong>Stable 0.5.2 (.deb)</strong></a> ·
   <a href="#install">Install</a> ·
   <a href="docs/guide.md">User guide</a> ·
   <a href="docs/screenshots.md">Screenshots</a> ·
   <a href="docs/testing.md">Testing</a>
 </p>
 
+**0.6.1 source preview.** This checkout adds OneDrive and lets you use several providers in detachable tabs or separate windows. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
+
 Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
-![Gclsync showing My Drive, seven online-only items and an offline copy of Release notes](docs/screenshots/drive.png)
+![OneDrive, Google Drive, Dropbox and Nextcloud in four tabs](docs/screenshots/four-tabs.png)
 
-*Gclsync in ChromeOS Dark with a simulated Drive account.*
+*Gclsync 0.6.1 in Gruvbox Dark with four simulated accounts on Cinnamon.*
 
 **[Set up Google Drive on Linux](GOOGLE-SETUP.md)**
 
 - **Desktop sync** works with Google configured in GNOME Online Accounts. On Cinnamon, KDE Plasma and Xfce you can use the standalone `gnome-online-accounts-gtk` app. No personal Google Cloud project is needed.
 - **Browser sync** requires a Google Desktop app OAuth client supplied by you or your administrator. Gclsync ships no Google credentials and provides no hosted login service.
 - **Website only** opens Google Drive with your usual browser login. Gclsync stays disconnected.
+
+**[Set up OneDrive on Linux](ONEDRIVE-SETUP.md)**
+
+Use your own or your administrator’s Microsoft desktop application ID. Choose OneDrive in **Settings** to use it alone. To keep Google Drive connected too, select **+ → OneDrive** and connect in the new tab. One tray icon shows both services. Each service keeps its own account, offline files and transfer controls.
+
+## Tabs and windows
+
+Drag a service tab to reorder it, drop it on the desktop to give it a window of its own, or drop it onto another Gclsync window’s tab strip to bring it back. Transfers keep running as you move the tab. You can also choose **Services → Open in new window** or **Move tab to new window**.
+
+![OneDrive and Google Drive in one Gclsync window](docs/screenshots/tabs.png)
+
+*Simulated accounts on Cinnamon. [See both layouts](docs/screenshots.md#tabs-and-windows) · [Keyboard shortcuts and tab controls](docs/guide.md#tabs-and-windows)*
 
 ## How it works
 
@@ -40,7 +54,7 @@ Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or 
 
 ## Install
 
-**[Download Gclsync 0.5.2 for Debian](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb)** · [SHA-256](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb.sha256) · [Release notes](https://github.com/kingbonj/gclsync/releases/tag/v0.5.2) · [Upgrade instructions](docs/guide.md#install-or-upgrade)
+**[Download stable Gclsync 0.5.2 for Debian](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb)** · [SHA-256](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb.sha256) · [Release notes](https://github.com/kingbonj/gclsync/releases/tag/v0.5.2) · [Upgrade instructions](docs/guide.md#install-or-upgrade)
 
 Gclsync uses Cinnamon’s XApp on X11 or an AppIndicator on compatible panels, including KDE Plasma and Xfce. GNOME users can open the app directly or enable a tray extension. See [Linux desktop requirements](docs/guide.md#linux-desktops). If you previously installed Gclsync with `sh install.sh`, [remove the per-user launcher first](docs/guide.md#install-or-upgrade) to avoid shadowing the package. Settings and offline files stay in place.
 

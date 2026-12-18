@@ -45,10 +45,10 @@ class PanelTests(unittest.TestCase):
         a.quit.assert_called_once()
         a.quit.reset_mock()
         a.win = Mock()
-        a.win.get_visible.return_value = True
+        a.host.get_visible.return_value = True
         a.panel._no_host()
         a.present_window.assert_not_called()
-        a.win.get_visible.return_value = False
+        a.host.get_visible.return_value = False
         a.connected = True
         a.panel._no_host()
         a.present_window.assert_called_once()
@@ -57,19 +57,20 @@ class PanelTests(unittest.TestCase):
     def test_window_only_close_asks_before_abandoning_work(self):
         a = self.a
         a.win = Mock()
+        a.host.has_dialog.return_value = False
         a.busy = True
         a._dialog.return_value = False
         self.assertTrue(a.close_window())
         a._dialog.assert_called_once()
         a.shutdown.assert_not_called()
-        a.win.hide.assert_not_called()
+        a.host.hide.assert_not_called()
         a._dialog.return_value = True
         a.close_window()
         a.shutdown.assert_called_once()
         a.shutdown.reset_mock()
         a.panel.available = True
         a.close_window()
-        a.win.hide.assert_called_once()
+        a.host.hide.assert_called_once()
         a.shutdown.assert_not_called()
         a.busy = a.panel.available = False
         a._dialog.reset_mock()

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""One browser redirect per explicit Google sign-in. Run on the connection worker."""
+"""One browser redirect per explicit sign-in. Run on the connection worker."""
 
 from contextlib import suppress
 import re
@@ -12,16 +12,16 @@ from .client import UserError
 from .drive import Cancelled
 
 
-def _check(cancel, deadline):
+def _check(cancel, deadline, provider):
     if cancel.is_set():
-        raise Cancelled("Google sign-in cancelled.")
+        raise Cancelled(f"{provider} sign-in cancelled.")
     left = deadline - time.monotonic()
     if left <= 0:
-        raise UserError("Google sign-in timed out. Connect again to retry.")
+        raise UserError(f"{provider} sign-in timed out. Connect again to retry.")
     return min(left, 0.2)
 
 
-def _callback(peer, host, state, cancel, deadline):
+def _callback(peer, host, state, cancel, deadline, provider):
     # Accept only a short GET to the exact redirect address. A speculative
     # browser connection must not keep a subsequent callback waiting.
     data = bytearray()
@@ -29,7 +29,7 @@ def _callback(peer, host, state, cancel, deadline):
     while b"\r\n\r\n" not in data:
         if len(data) >= 16384 or time.monotonic() >= until:
             return
-        peer.settimeout(_check(cancel, deadline))
+        peer.settimeout(_check(cancel, deadline, provider))
         try:
             block = peer.recv(min(4096, 16384 - len(data)))
         except OSError:
@@ -83,37 +83,40 @@ def _reply(peer, valid):
         )
 
 
-def receive_code(launch, state, cancel, timeout=180):
+def receive_code(launch, state, cancel, timeout=180, *, provider="Google"):
     """Launch the browser asynchronously, then return (code, exact redirect URI)."""
+    # Microsoft Entra ignores the ephemeral port for a registered http://localhost
+    # desktop redirect. Always bind to the literal IPv4 loopback address.
+    hostname = {"Google": "127.0.0.1", "Microsoft": "localhost"}[provider]
     deadline = time.monotonic() + timeout
-    _check(cancel, deadline)
+    _check(cancel, deadline, provider)
     if not state or not state.isascii():
-        raise UserError("Could not start Google sign-in.")
+        raise UserError(f"Could not start {provider} sign-in.")
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(4)
-            host = "127.0.0.1:" + str(listener.getsockname()[1])
+            host = hostname + ":" + str(listener.getsockname()[1])
             uri = "http://" + host + "/"
             launch(uri)
             while True:
-                listener.settimeout(_check(cancel, deadline))
+                listener.settimeout(_check(cancel, deadline, provider))
                 try:
                     peer, _ = listener.accept()
                 except (socket.timeout, ConnectionAbortedError):
                     continue
                 with peer:
-                    args = _callback(peer, host, state, cancel, deadline)
-                    _check(cancel, deadline)
+                    args = _callback(peer, host, state, cancel, deadline, provider)
+                    _check(cancel, deadline, provider)
                     _reply(peer, bool(args))
                 if args:
                     break
     except OSError:
         raise UserError(
-            "Could not receive Google sign-in on this computer. Check local networking."
+            f"Could not receive {provider} sign-in on this computer. Check local networking."
         ) from None
     if args.get("error") == "access_denied":
-        raise Cancelled("Google sign-in cancelled.")
+        raise Cancelled(f"{provider} sign-in cancelled.")
     if "error" in args:
-        raise UserError("Google could not authorize this connection. Sign in again to retry.")
+        raise UserError(f"{provider} could not authorize this connection. Sign in again to retry.")
     return args["code"], uri

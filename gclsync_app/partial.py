@@ -29,7 +29,10 @@ def destination(provider, item, path, checksum):
     """
     size = int(item["size"])
     key = item["id"]
-    revision = (item["etag"], size, item.get("_sha256"), item.get("_dropbox_hash"))
+    revision = (
+        item["etag"], size, item.get("_sha256"), item.get("_dropbox_hash"),
+        item.get("_quick_xor"), item.get("_sha1"),
+    )
     path = Path(path)
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
     original = os.fstat(fd)

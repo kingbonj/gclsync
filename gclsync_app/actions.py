@@ -35,7 +35,7 @@ class Actions:
 
     def _dialog(self, title, details="", widget=None, accept="Continue", cancel=True):
         dialog = Gtk.MessageDialog(
-            transient_for=self.win, modal=True, destroy_with_parent=True, text=title
+            transient_for=self.host, modal=True, destroy_with_parent=True, text=title
         )
         if details:
             dialog.format_secondary_text(details)
@@ -212,7 +212,7 @@ class Actions:
 
         chooser = Gtk.FileChooserNative.new(
             "Save " + release.filename,
-            self.win,
+            self.host,
             Gtk.FileChooserAction.SELECT_FOLDER,
             "Download",
             "Cancel",
@@ -287,13 +287,17 @@ class Actions:
 
     def _launch(self, uri):
         try:
-            Gtk.show_uri_on_window(self.win, uri, Gtk.get_current_event_time())
+            Gtk.show_uri_on_window(self.host, uri, Gtk.get_current_event_time())
         except GLib.Error:
             self.message("No application could open this item.")
 
     def item_link(self, f):
         if self.options.provider == "google":
             return web_link(f)
+        if self.options.provider == "onedrive" and self.connected:
+            from .onedrive import web_link as onedrive_link
+
+            return onedrive_link(f)
         if self.options.provider == "dropbox" and self.connected:
             link = f.get("webViewLink", "")
             try:
@@ -454,7 +458,7 @@ class Actions:
     def upload(self):
         parent = self.parent_id
         chooser = Gtk.FileChooserNative.new(
-            "Upload to " + self.title, self.win, Gtk.FileChooserAction.OPEN, "Upload", "Cancel"
+            "Upload to " + self.title, self.host, Gtk.FileChooserAction.OPEN, "Upload", "Cancel"
         )
         chooser.set_local_only(True)
         chooser.set_select_multiple(True)
@@ -485,7 +489,7 @@ class Actions:
         from .drive import export_name
 
         chooser = Gtk.FileChooserNative.new(
-            "Save a copy", self.win, Gtk.FileChooserAction.SAVE, "Save", "Cancel"
+            "Save a copy", self.host, Gtk.FileChooserAction.SAVE, "Save", "Cancel"
         )
         chooser.set_local_only(True)
         chooser.set_do_overwrite_confirmation(True)
@@ -656,6 +660,9 @@ class Actions:
         if self.options.provider == "dropbox":
             action = "Delete from Dropbox"
             detail = "This removes the original from Dropbox. Recovery depends on the account retention period."
+        elif self.options.provider == "onedrive":
+            action = "Move to recycle bin"
+            detail = "This moves the original to the OneDrive recycle bin."
         if self._dialog(action + " · " + f["name"] + "?", detail, accept=action):
             self.change(action, lambda: self.client.api.update(f["id"], trashed=not restore))
 
@@ -718,7 +725,9 @@ class Actions:
             rows += [
                 None,
                 (
-                    "Delete from Dropbox…" if self.options.provider == "dropbox" else "Move to Trash…",
+                    {"dropbox": "Delete from Dropbox…", "onedrive": "Move to recycle bin…"}.get(
+                        self.options.provider, "Move to Trash…"
+                    ),
                     lambda: self.trash(f),
                 ),
             ]

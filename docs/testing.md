@@ -2,6 +2,25 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+## Tab and window checks for 0.6.1
+
+The 278 automated tests passed across unprivileged Linux and graphical Debian. The Cinnamon X11 test used pointer and keyboard events to reorder, detach and rejoin tabs twice. It also hid and restored a busy tab. The simulated transfer continued with the same account, credentials and file list. The four-service scenario verified that even identical file names and IDs kept their edits separate. No live cloud accounts were used.
+
+The Debian upgrade test went from 0.3.2 through 0.5.2 to 0.6.1. Launch and shutdown worked after the upgrade. Settings and an unsynced edit survived upgrade and removal.
+
+Use a disposable desktop session and simulated accounts to check [tab controls](guide.md#tabs-and-windows).
+
+1. Open OneDrive alone. Press **Ctrl+T**, select Google Drive and verify it stays disconnected until you choose **Connect**. Selecting Google Drive again should focus the existing tab.
+2. Start a transfer. Reorder the tabs, drag one onto the desktop, then drop it back onto the original tab strip. Check that the original folder, transfer and cancel button still belong to the right service and the empty window closes.
+3. Repeat with **Ctrl+Shift+N** and **Services → Move tab to**. Switch tabs with **Ctrl+Tab**, hide one with **Ctrl+W** and reopen it from **Services**. Verify that hiding or moving a tab preserves the connection.
+4. Disconnect one service and confirm the other stays active. Check the last window with and without a tray. Without a tray, cancelling the quit prompt should leave the window open and transfers running.
+
+## OneDrive and concurrent services in 0.6.0
+
+Run `PYTHONPATH=. /usr/bin/python3 -B tests/multi_scenario.py` in a disposable Cinnamon session with a private desktop bus. It starts OneDrive alone, then adds Google Drive, Dropbox and Nextcloud to the same app. The first two accounts have the same email address, file name and file ID but different contents. The scenario checks selective transfers, independent local edits, file manager routing, cancellation, disconnect, retry state, account indexes and shutdown.
+
+The Microsoft tests use a real loopback callback and simulated token and Graph responses. They cover scoped permissions, expiry, temporary transfer URLs, metadata-only browsing, pagination, version checks, checksums and upload and download resume. No live Microsoft or other cloud account is used. Verify personal and organisational accounts with disposable files before relying on them.
+
 ## What was tested in 0.5.2
 
 All 246 distinct automated tests passed across unprivileged Linux and graphical Debian. The checks cover browsing, keeping just one file offline, reconnecting after a sibling changes and refusing a different item or a folder returned in place of a file. The recovery test checks that local edits remain in place. The GTK scenario declined the transfer prompts and checked that no file was fetched.

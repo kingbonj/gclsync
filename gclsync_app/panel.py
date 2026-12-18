@@ -90,7 +90,7 @@ class Panel:
 
                 tray = XApp.StatusIcon()
                 tray.set_name("Gclsync")
-                tray.connect("activate", lambda *_: self.app.present_window())
+                tray.connect("activate", lambda *_: self.app.show_workspace())
                 tray.connect("state-changed", self._changed)
                 self._attach(tray, xapp=True)
                 return
@@ -162,7 +162,7 @@ class Panel:
         if self.closed or self.app.tray or not hasattr(Gdk.Display.get_default(), "get_xdisplay"):
             return
         tray = Gtk.StatusIcon()
-        tray.connect("activate", lambda *_: self.app.present_window())
+        tray.connect("activate", lambda *_: self.app.show_workspace())
         tray.connect(
             "popup-menu",
             lambda icon, button, ts: self.app.tray_menu.popup(
@@ -209,10 +209,12 @@ class Panel:
         self.grace = 0
         a = self.app
         if not self.closed and not self.available and not a.exiting:
-            if a.win and a.win.get_visible():
+            if any(s.host and s.host.get_visible() for s in a.sessions):
                 return GLib.SOURCE_REMOVE
-            if a.busy or a.connected or a._modal or a.error:
-                a.present_window()
+            for session in a.sessions:
+                if session.busy or session.connected or session._modal or session.error:
+                    session.present_window()
+                    break
             else:
                 a.quit()
         return GLib.SOURCE_REMOVE

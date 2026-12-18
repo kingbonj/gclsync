@@ -4,7 +4,21 @@
 
 These screenshots use simulated accounts and files. Select an image to see it at full size. The main window, settings, file operations and transfer examples were captured in Gclsync 0.5.2 on Debian Cinnamon. The desktop comparison shows 0.4.0, the animation and hover examples show 0.3.3, and the drag-and-drop and icon charts show 0.3.2.
 
-[Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
+[Tabs and windows](#tabs-and-windows) · [Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
+
+## Tabs and windows
+
+Gclsync 0.6.1 lets you use [OneDrive on its own](../ONEDRIVE-SETUP.md) or add another service with **+**. These examples use simulated accounts on Cinnamon.
+
+[![OneDrive browsing online files](screenshots/onedrive.png)](screenshots/onedrive.png)
+
+Drag a tab left or right to change the order. Each tab has its own connection, folder and transfer controls.
+
+[![OneDrive and Google Drive as tabs in the same Gclsync window](screenshots/tabs.png)](screenshots/tabs.png)
+
+Drag a tab onto the desktop to detach it. Drop it on the other window’s tab strip to bring it back. You can also use the [menu or keyboard shortcuts](guide.md#tabs-and-windows).
+
+[![Google Drive and OneDrive in separate Gclsync windows](screenshots/together.png)](screenshots/together.png)
 
 ## Google sign-in on any desktop
 

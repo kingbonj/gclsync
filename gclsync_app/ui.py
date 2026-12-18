@@ -86,7 +86,9 @@ def menu(entries):
         else:
             title, fn = it
             item = Gtk.MenuItem.new_with_label(title)
-            if fn is None:
+            if isinstance(fn, list):
+                item.set_submenu(menu(fn))
+            elif fn is None:
                 item.set_sensitive(False)
             else:
                 item.connect("activate", lambda _item, func=fn: func())
@@ -121,36 +123,47 @@ def date_text(raw):
         return "—"
 
 
-class Window(Gtk.ApplicationWindow):
+class Page(Gtk.Box):
+    """A service view. Its widgets and session stay together across windows."""
+
     def __init__(self, app):
-        super().__init__(application=app, title="Gclsync")
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.a = app
-        self.set_default_size(990, 642)
-        self.set_size_request(850, 510)
-        self.set_position(Gtk.WindowPosition.CENTER)
-        self.connect("delete-event", self._hide)
+        self.host = None
         self.nav = {}
         self._popup = None
         self._changing = False
-        style(self, "gs-window")
-        header = style(Gtk.HeaderBar(show_close_button=True), "gs-bar")
-        self.set_titlebar(header)
-        self.logo = Gtk.Image()
-        header.pack_start(self.logo)
-        header.pack_start(label("Gclsync", "brand"))
+        self.tab = box(gap=8, css="service-tab")
+        self.tab_mark = add(self.tab, icon("network-offline-symbolic", 15))
+        self.tab_name = add(self.tab, label(app.options.label), True)
+        self.close_button = add(self.tab, button(
+            "", self.close_tab, "window-close-symbolic", "flat",
+            "Hide tab (Ctrl+W). Connections and transfers stay active.",
+        ))
+        self.tab.show_all()
+        self.heading = box(gap=8)
+        self.logo = add(self.heading, Gtk.Image())
+        add(self.heading, label("Gclsync", "brand"))
+        self.services = add(self.heading, button(
+            "Services", None, "pan-down-symbolic", "flat",
+            "Open a service or move this tab to another window",
+        ))
+        self.services.connect("clicked", lambda w: self.host.services_menu(w))
+        self.heading.show_all()
+        self.controls = box(gap=10)
         self.power = Gtk.Switch()
         self.power.set_valign(Gtk.Align.CENTER)
         self.power.set_tooltip_text("Enable or disconnect Google Drive")
         self.power.connect("notify::active", self._toggle)
         self.power.get_accessible().set_name("Enable Google Drive")
         self.state_label = label("Disconnected", "state")
-        header.pack_end(self.power)
-        header.pack_end(self.state_label)
-        self.settings_button = button("", app.settings, "preferences-system-symbolic", "flat", "Settings")
-        header.pack_end(self.settings_button)
-        outer = box(True)
-        self.add(outer)
-        body = add(outer, box(), True)
+        self.settings_button = add(
+            self.controls, button("", app.settings, "preferences-system-symbolic", "flat", "Settings")
+        )
+        add(self.controls, self.state_label)
+        add(self.controls, self.power)
+        self.controls.show_all()
+        body = add(self, box(), True)
         side = add(body, box(True, 3, "gs-side"))
         side.set_size_request(204, -1)
         for title, keys in [
@@ -204,7 +217,7 @@ class Window(Gtk.ApplicationWindow):
         self.pages = add(main, Gtk.Stack(), True)
         self._landing()
         self._files()
-        footer = add(outer, box(gap=10, css="bottom"))
+        footer = add(self, box(gap=10, css="bottom"))
         self.status_icon = add(footer, icon("network-offline-symbolic", 16))
         self.status = add(footer, label("", "muted", True), True)
         self.progress = add(footer, Gtk.ProgressBar())
@@ -334,8 +347,9 @@ class Window(Gtk.ApplicationWindow):
         if not self._changing:
             self.a.toggle()
 
-    def _hide(self, *_):
-        return self.a.close_window()
+    def close_tab(self):
+        if self.host:
+            self.host.close_tab(self)
 
     def toggle_search(self):
         self.query.set_visible(not self.query.get_visible())
@@ -443,6 +457,9 @@ class Window(Gtk.ApplicationWindow):
 
     def render(self, keep=False):
         a = self.a
+        self.tab_name.set_text(a.options.label)
+        if self.host and self.host.current is self:
+            self.host.set_title(a.options.label + " · Gclsync")
         self.service_section.set_text(a.options.label.upper())
         self.power.set_tooltip_text("Connect or disconnect " + a.options.label)
         self.power.get_accessible().set_name("Enable " + a.options.label)
@@ -463,6 +480,9 @@ class Window(Gtk.ApplicationWindow):
                     "browser": "Browser sync requires a Google Desktop app OAuth client\n"
                                "from you or your administrator.",
                 }[a.options.google_auth],
+                "onedrive": "Sign in with your Microsoft account in the browser."
+                if a.options.onedrive_client_id
+                else "Add a Microsoft application (client) ID in Settings.",
                 "nextcloud": "Sign in with a Nextcloud app password.",
                 "dropbox": "Sign in through Dropbox."
                 if a.options.app_key
@@ -557,7 +577,22 @@ class Window(Gtk.ApplicationWindow):
                     else ""
                 )
             )
-        self.state_label.set_text(a.state_text)
+        if self.state_label.get_text() != a.state_text or getattr(self, "_tab_label", "") != a.options.label:
+            self._tab_label = a.options.label
+            self.state_label.set_text(a.state_text)
+            state_icon = (
+                "view-refresh-symbolic" if a.busy else
+                "dialog-warning-symbolic" if a.error else
+                "object-select-symbolic" if a.connected else "network-offline-symbolic"
+            )
+            self.tab_mark.set_from_icon_name(state_icon, Gtk.IconSize.BUTTON)
+            selected(self.tab_mark, "good", a.connected and not a.busy and not a.error)
+            selected(self.tab_mark, "danger", bool(a.error and not a.busy))
+            self.tab.set_tooltip_text(
+                a.options.label + " · " + a.state_text
+                + "\nDrag to reorder, move to another window or detach."
+            )
+            self.tab.get_accessible().set_name(a.options.label + " · " + a.state_text)
         selected(self.state_label, "ok", a.connected and not a.error)
         selected(self.state_label, "warn", bool(a.error))
         self.note_text.set_text(

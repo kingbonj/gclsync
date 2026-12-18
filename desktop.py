@@ -50,7 +50,7 @@ def desktop(launcher, tray=False):
         "[Desktop Entry]",
         "Type=Application",
         "Name=Gclsync",
-        "Comment=Browse Google Drive, Dropbox or Nextcloud and manage offline files",
+        "Comment=Browse Google Drive, OneDrive, Dropbox or Nextcloud and manage offline files",
         f'Exec="{exe}" ' + ("--tray" if tray else "%F"),
         f"Icon={APP}",
         "Terminal=false",

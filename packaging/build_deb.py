@@ -40,10 +40,12 @@ Depends: python3 (>= 3.10), python3-gi, python3-requests, python3-urllib3,
 Recommends: gir1.2-ayatanaappindicator3-0.1, python3-xlib
 Suggests: gir1.2-xapp-1.0, gnome-online-accounts, gnome-online-accounts-gtk | gnome-control-center
 Description: on-demand cloud file access for Linux desktops
- Browse Google Drive, Dropbox and Nextcloud in Gclsync or your file manager.
+ Browse Google Drive, OneDrive, Dropbox and Nextcloud independently or
+ together in Gclsync or your file manager.
  Choose files to keep offline and connect manually from the window or panel.
  For Drive sync, configure GNOME Online Accounts or supply a Google Desktop
  app OAuth client. No Google client credentials are bundled.
+ For OneDrive, provide a Microsoft desktop application client ID.
 """
 COPYRIGHT = b"""Gclsync
 Source: https://github.com/kingbonj/gclsync
@@ -87,7 +89,8 @@ def payload():
     yield f"usr/share/icons/hicolor/scalable/apps/{APP}.svg", icon
     yield f"usr/share/icons/hicolor/scalable/mimetypes/{MIME.replace('/', '-')}.svg", icon
     yield "usr/share/doc/gclsync/copyright", COPYRIGHT
-    yield "usr/share/doc/gclsync/GOOGLE-SETUP.md", (ROOT / "GOOGLE-SETUP.md").read_bytes()
+    for guide in ("GOOGLE-SETUP.md", "ONEDRIVE-SETUP.md"):
+        yield "usr/share/doc/gclsync/" + guide, (ROOT / guide).read_bytes()
 
 
 def build(output):

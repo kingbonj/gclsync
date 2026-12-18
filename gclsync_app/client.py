@@ -5,6 +5,10 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
+
+# Connections run concurrently, but share the small local account index.
+_accounts_lock = threading.Lock()
 
 FOLDER = "application/vnd.google-apps.folder"
 SHORTCUT = "application/vnd.google-apps.shortcut"
@@ -94,10 +98,11 @@ class Client:
             raise UserError("Disconnect the current account first.")
         from .google_login import BrowserLogin
         from .login import Login
+        from .microsoft_login import MicrosoftLogin
 
         self.progress("Checking your account", 0, 0)
         try:
-            if isinstance(account, (Login, BrowserLogin)):
+            if isinstance(account, (Login, BrowserLogin, MicrosoftLogin)):
                 self.token = account
                 self.api = account.open(self.progress, self.cancel)
                 self.info = self.api.about()
@@ -113,14 +118,15 @@ class Client:
                 raise drive.Cancelled("Cancelled")
             self.account = account
             profile = identity(account)
-            previous = [v for v in self._saved() if v["id"] != profile["id"]]
-            handle, tmp, dst = stable_path(self.base, "accounts.json")
-            try:
-                with handle:
-                    json.dump([profile] + previous, handle)
-                os.replace(tmp, dst)
-            finally:
-                tmp.unlink(missing_ok=True)
+            with _accounts_lock:
+                previous = [v for v in self._saved() if v["id"] != profile["id"]]
+                handle, tmp, dst = stable_path(self.base, "accounts.json")
+                try:
+                    with handle:
+                        json.dump([profile] + previous, handle)
+                    os.replace(tmp, dst)
+                finally:
+                    tmp.unlink(missing_ok=True)
             return profile, self.info
         except Exception:
             self.disconnect()

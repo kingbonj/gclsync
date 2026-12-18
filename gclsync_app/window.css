@@ -99,3 +99,23 @@
 
 .gs-window .filelist row.drop-target {background:@gs_selected; box-shadow:inset 0 0 0 2px @gs_accent;}
 .gs-window .drop-hint {background:@gs_primary; color:@gs_onprimary; border-radius:10px; padding:12px; font-weight:700;}
+
+/* Native notebook tabs remain drop targets even in a one-service window. */
+.gs-window notebook.service-tabs {background:@gs_base; border:0; padding:0;}
+.gs-window notebook.service-tabs > header {
+    background:@gs_bar; border:0; padding:4px 12px 0; box-shadow:inset 0 -1px @gs_line;
+}
+.gs-window notebook.service-tabs > header tab {
+    background:transparent; min-height:34px; margin:0 2px; padding:2px 6px 2px 12px;
+    border:0; border-radius:9px 9px 0 0; box-shadow:none; color:@gs_muted;
+}
+.gs-window notebook.service-tabs > header tab:hover {background:@gs_control;}
+.gs-window notebook.service-tabs > header tab:checked {background:@gs_base; box-shadow:inset 0 -2px @gs_accent;}
+.gs-window .service-tab label {font-size:13px; font-weight:600; color:@gs_muted;}
+.gs-window notebook.service-tabs tab:checked .service-tab label {color:@gs_ink;}
+.gs-window notebook.service-tabs > header button.flat {
+    border:0; min-width:20px; min-height:20px; padding:3px; color:@gs_muted; border-radius:14px;
+}
+.gs-window notebook.service-tabs > header button.flat:hover {background:@gs_hover; color:@gs_ink;}
+.gs-window .service-tab image.good {color:@gs_success;}
+.gs-window .service-tab image.danger {color:@gs_red;}

@@ -2,9 +2,11 @@
 
 [Overview](../README.md) · [Screenshots](screenshots.md) · [Testing](testing.md)
 
-Gclsync is a small GTK 3 cloud file companion for Linux desktops. Select Google Drive, Dropbox or Nextcloud in **Settings**. It starts disconnected on every login, even if it was connected at logout. The app never mounts a cloud filesystem, modifies your file manager or starts a local file server.
+Gclsync is a small GTK 3 cloud file companion for Linux desktops. Use Google Drive, OneDrive, Dropbox or Nextcloud on its own, group services in tabs or split them across windows. It starts disconnected on every login, even if it was connected at logout. The app never mounts a cloud filesystem, modifies your file manager or starts a local file server.
 
 **Google Drive requires your own setup.** Use GNOME Online Accounts for sync without a personal Google Cloud project, or supply a Google Desktop app OAuth client for browser sync. **Open Drive website (no sync)** works with an ordinary Google login. See [Google setup on Linux](../GOOGLE-SETUP.md).
+
+**OneDrive requires a Microsoft desktop application ID.** You or your administrator supplies the ID. [Set up OneDrive](../ONEDRIVE-SETUP.md) for a personal or work or school account.
 
 ## Install or upgrade
 
@@ -12,10 +14,10 @@ For other distributions, follow [the per-user source instructions](#per-user-ins
 
 ### Debian package
 
-Download [Gclsync 0.5.2](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb) and its [SHA-256 checksum](https://github.com/kingbonj/gclsync/releases/download/v0.5.2/gclsync_0.5.2_all.deb.sha256) to the same directory. Quit Gclsync before upgrading. Run these commands in that directory. If the checksum fails, stop and download both files again.
+Use the 0.6.1 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
 
 ```sh
-sha256sum -c gclsync_0.5.2_all.deb.sha256 && sudo apt install ./gclsync_0.5.2_all.deb
+sha256sum -c gclsync_0.6.1_all.deb.sha256 && sudo apt install ./gclsync_0.6.1_all.deb
 ```
 
 Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
@@ -47,9 +49,9 @@ Use your distribution’s system Python 3.10 or newer with PyGObject, GTK 3, GLi
 | GNOME Shell | Launch Gclsync from Applications. For a panel icon, also enable a compatible [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) and install the indicator bindings. |
 | Other desktops | The window works without a panel. A compatible legacy X11 tray can display a GTK status icon. |
 
-The login entry starts disconnected. It allows about eight seconds for the panel to register. With no host and no work, the hidden instance exits. You can open Gclsync at any time from Applications. Closing the window hides it when a tray is available. In window-only mode, closing quits the app and asks first if connected or working. If a panel goes away during a job, Gclsync waits briefly for it to restart, then brings the window back so you can monitor the transfer.
+The login entry starts disconnected. It allows about eight seconds for the panel to register. With no host and no work, the hidden instance exits. You can open Gclsync at any time from Applications. Closing the window hides it when a tray is available. With no panel, closing the last visible window quits the app and asks first if any service is connected or working. If a panel goes away during a job, Gclsync waits briefly for it to restart, then brings the window back so you can monitor the transfer.
 
-GNOME Online Accounts is optional. Google Drive can use [browser sign-in](#google-sign-in-without-gnome) on any supported desktop. To reuse an existing GNOME login, install `gnome-online-accounts` and a frontend such as `gnome-online-accounts-gtk`. Gclsync cannot read KDE’s native Online Accounts store. Dropbox and Nextcloud need neither service. No separate cloud SDK, web engine, FUSE driver or scheduled job is required.
+GNOME Online Accounts is optional. Google Drive can use [browser sign-in](#google-sign-in-without-gnome) on any supported desktop. To reuse an existing GNOME login, install `gnome-online-accounts` and a frontend such as `gnome-online-accounts-gtk`. Gclsync cannot read KDE’s native Online Accounts store. OneDrive, Dropbox and Nextcloud work independently of GNOME Online Accounts. No separate cloud SDK, web engine, FUSE driver or scheduled job is required.
 
 ## Installation paths and removal
 
@@ -65,13 +67,38 @@ After verification, choose **Open folder** to find the package. Quit Gclsync bef
 
 ## Choose a service
 
-Use the gear in the header or **Settings** in the tray. You can connect one account at a time. Switching requires disconnecting first. Save changes and choose **Connect**. Saving settings alone never starts a connection.
+**One service.** Open **Settings**, select the service, save its sign-in details and choose **Connect**. On the next launch only that service appears, disconnected. You can use OneDrive without a Google account.
+
+**Several services.** With Google Drive open, select **+ → OneDrive** in the tab strip and choose **Connect** on the OneDrive tab. Google Drive stays connected. Choose **Services → Open in new window → OneDrive** if you prefer a separate window. Selecting an open service from **Services** brings its tab forward. To choose the first service for the next launch, open that tab’s **Settings** and select **Show this service first at launch**.
+
+The tray shows the state of each open service. Use its submenu to sync, cancel, retry or disconnect just that service. Each provider can have one active account. To switch accounts on a service, disconnect that service first. **Quit Gclsync** disconnects all services. Choosing a service or saving settings never starts a connection.
+
+Offline copies, edits and file manager links belong to the account that created them. Gclsync does not mirror files between providers. To copy a file yourself, save a copy outside the synced folders and upload that file to the other service.
 
 - **Google Drive** defaults to **Automatic**. On Connect it checks for Google logins in GNOME Online Accounts. If none are available it starts browser sign-in with a configured client or opens setup. **Web browser** skips account discovery. **GNOME Online Accounts** uses only the desktop login. If Google Drive appears as a removable device, switch off **Files** for Google in Online Accounts while keeping the account signed in. If an existing login needs consent, renew it there or choose browser sign-in explicitly.
+- **OneDrive** uses your browser and a [Microsoft desktop application ID](../ONEDRIVE-SETUP.md). Browse and search your own drive, upload, select offline copies, create folders, rename, move or send items to its recycle bin. Cross-drive shortcuts, SharePoint libraries and server-side copies are outside this version’s scope. The Debian package includes `/usr/share/doc/gclsync/ONEDRIVE-SETUP.md`.
 - **Dropbox** supports browser sign-in using a public Dropbox app key. Create a scoped app in the [Dropbox App Console](https://www.dropbox.com/developers/apps), choosing Full Dropbox for the entire account or App folder for narrower access. Enable account information read access, file metadata read and write, and file content read and write. Enter the public app key in Settings. On connection, authorize in the browser and paste the returned single-use authorization code. The app uses [OAuth with PKCE](https://developers.dropbox.com/oauth-guide). There is no bundled Dropbox client registration. Alternatively leave the key blank and enter a short-lived scoped API access token in the connection prompt. Never enter an app secret or account password.
 - **Nextcloud** uses the HTTPS installation URL, including any installation subdirectory, and your username. For example, enter `https://cloud.example.org/nextcloud`. At connection time use a dedicated app password from your account's security settings. Use a trusted server with a valid TLS certificate. WebDAV, OCS and stable file IDs are required. Availability of search and favourites depends on the server. Gclsync does not expose a Nextcloud delete action because server-side recovery cannot be assumed.
 
-Settings persist the selected provider, Google sign-in method and optional client file path, public Dropbox app key, Nextcloud URL and username, palette and light/dark selection in `$XDG_CONFIG_HOME/gclsync/settings.json` (normally `~/.config/gclsync/settings.json`). Dropbox and Nextcloud credentials last for the connection and must be supplied again after disconnecting. The app does not save passwords, access codes, OAuth tokens or upload URLs to its settings or activity history.
+Settings persist the first service to show, Google sign-in method and optional client file path, Microsoft application ID, public Dropbox app key, Nextcloud URL and username, palette and light/dark selection in `$XDG_CONFIG_HOME/gclsync/settings.json` (normally `~/.config/gclsync/settings.json`). Microsoft tokens, Dropbox credentials and Nextcloud app passwords last for the connection and must be supplied again after disconnecting. The app does not save passwords, access codes, OAuth tokens or upload URLs to its settings or activity history.
+
+## Tabs and windows
+
+[See the same services in tabs and separate windows](screenshots.md#tabs-and-windows).
+
+Drag a tab by its service name. Move it left or right to reorder it, or drag it out of a window with several tabs and drop it on the desktop to open a separate window. To bring it back, drop it onto the **tab strip** of another Gclsync window. The empty window closes when you move its last tab. The open folder and any transfers stay with the tab.
+
+If your desktop intercepts the drag, open **Services → Move tab to new window** or select **Move tab to** followed by the destination window’s service names. The move button beside **+** offers the same choices.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+T | Open the service chooser for a tab. |
+| Ctrl+Tab / Ctrl+Shift+Tab | Select the next or previous tab in this window. |
+| Ctrl+1 through Ctrl+4 | Select a tab by position. |
+| Ctrl+Shift+N | Move the active tab to a new window when this window has several tabs. |
+| Ctrl+W | Hide the active tab. On the last tab, close the window. |
+
+**Hiding a tab keeps its connection and transfers running.** Select the service again in **Services** or the tray to bring it back. To disconnect just that service, use its switch. Closing the last visible window without a tray quits Gclsync, with a prompt if a service is connected or working.
 
 ## Google sign-in without GNOME
 
@@ -169,9 +196,12 @@ A missing progress update for about 12 seconds changes the badge and status to w
 |---|---|
 | Binary downloads | A matching file identity and server version allow an exact byte-range retry. Partial content is held in up to four open, unlinked local files per connection. |
 | Google Drive uploads | Query the existing resumable session for its accepted offset and verify the source before continuing. |
+| OneDrive uploads | Resume an unfinished session for the same local file at a confirmed server offset. Expired sessions can restart. If the final response is lost, check the destination before retrying. |
 | Dropbox uploads | Resume an uncommitted chunked upload of the same unchanged source. Verify offsets and the Dropbox content hash. |
 | Nextcloud uploads | New files over 8 MiB use [WebDAV chunking v2](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/WebDAV/chunking.html) where available. Validate the staged prefix and finish with a no-overwrite move. Replacements use conditional PUT to protect the existing revision. |
 | Unsupported transfers | Small single-request uploads and Google editor exports restart from the beginning. A changed source, unexpected version or unsafe range can require a fresh operation. |
+
+For OneDrive replacements, Gclsync checks the remote version before sending the final part. Microsoft Graph checks the version when [creating the upload session](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0). A simultaneous edit during the last upload request can still race with your change. Avoid editing the same file on another device while it is uploading.
 
 Retry information is scoped to the live connection. Disconnect and quit release checkpoints. The server can retain incomplete upload sessions until they expire. Gclsync does not contact it during disconnect to remove them. A cancellation cannot undo data already committed on the server.
 

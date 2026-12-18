@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 from .client import stable_path, UserError
 from .themes import NAMES
 
-PROVIDERS = {"google": "Google Drive", "dropbox": "Dropbox", "nextcloud": "Nextcloud"}
+PROVIDERS = {
+    "google": "Google Drive", "onedrive": "OneDrive", "dropbox": "Dropbox", "nextcloud": "Nextcloud"
+}
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,7 @@ class Options:
     app_key: str = ""
     google_auth: str = "auto"
     google_client_file: str = ""
+    onedrive_client_id: str = ""
 
     @property
     def label(self):
@@ -31,6 +34,10 @@ class Options:
     def validate(self):
         if self.provider not in PROVIDERS or self.theme not in NAMES or type(self.dark) is not bool:
             raise UserError("Choose a supported provider, theme and appearance.")
+        if self.onedrive_client_id:
+            from .microsoft_login import validate_client_id
+
+            validate_client_id(self.onedrive_client_id)
         if self.google_auth not in ("auto", "browser", "goa"):
             raise UserError("Choose a supported Google sign-in method.")
         if self.google_client_file and (

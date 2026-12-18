@@ -123,6 +123,7 @@ def stylesheet(theme, dark):
 def _provider(app):
     from gi.repository import Gdk, GdkPixbuf, Gtk
 
+    app = getattr(app, "owner", app)
     key = _key(getattr(app, "theme", "chromeos"), getattr(app, "dark", True))
     provider = getattr(app, "_gs_css", None)
     if provider is None or key != app._gs_palette:
@@ -172,8 +173,10 @@ def style_window(app, window):
 
 def apply(app, theme, dark):
     """Switch in place on the GTK thread, retaining one application CSS provider."""
-    app.theme, app.dark = _key(theme, dark)
-    if getattr(app, "win", None) is not None:
-        style_window(app, app.win)
-    elif getattr(app, "_gs_css", None) is not None:
-        _provider(app)
+    owner = getattr(app, "owner", app)
+    for session in getattr(owner, "sessions", (app,)):
+        session.theme, session.dark = _key(theme, dark)
+        if getattr(session, "win", None) is not None:
+            style_window(session, session.win)
+    if getattr(owner, "_gs_css", None) is not None:
+        _provider(owner)
