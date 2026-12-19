@@ -3,7 +3,6 @@
 
 from pathlib import Path
 import re
-import stat
 from urllib.parse import urlsplit, unquote_to_bytes
 
 from .client import FOLDER, SHORTCUT, UserError
@@ -37,25 +36,16 @@ def local_uri(uri):
             raise ValueError
         return path
     except (ValueError, UnicodeError):
-        raise UserError("Drop files from a local folder on this computer.") from None
+        raise UserError("Choose local files or folders on this computer.") from None
 
 
 def incoming(uris):
     if not uris or len(uris) > 500:
-        raise UserError("Drop between 1 and 500 local files at a time.")
+        raise UserError("Drop between 1 and 500 local files or folders at a time.")
     paths = list(dict.fromkeys(local_uri(uri) for uri in uris))
     if any(p.suffix.casefold() in _REFERENCES for p in paths):
         raise UserError("These are temporary cloud links. Choose a local file to upload.")
     return paths
-
-
-def validate_files(paths):
-    """Preflight the whole batch on the worker before sending the first file."""
-    for path in paths:
-        if not stat.S_ISREG(path.lstat().st_mode) or any(parent.is_symlink() for parent in path.parents):
-            raise UserError(
-                "Drop regular files only. Remove folders and symbolic links from this selection."
-            )
 
 
 def suggested_name(item):
@@ -84,12 +74,20 @@ def available(app):
     return app.connected and not (app.busy or app._modal or app.stopping or app.exiting)
 
 
+def accepts_uploads(app):
+    return (
+        app.connected and app.view == "folder"
+        and not (app.stopping or app.exiting or app._modal)
+        and (not app.busy or app._task_kind in ("upload", "upload-scan", "upload-refresh"))
+    )
+
+
 def enable_uploads(window):
     from gi.repository import Gdk, Gtk, GLib
 
     app = window.a
     pane = window.listpane
-    pending = None
+    pending = {}
     hover = None
     pane.drag_dest_set(
         Gtk.DestDefaults(0),
@@ -98,7 +96,7 @@ def enable_uploads(window):
     )
 
     def target(context, x, y):
-        if not available(app) or app.view != "folder" or not context.get_actions() & Gdk.DragAction.COPY:
+        if not accepts_uploads(app) or not context.get_actions() & Gdk.DragAction.COPY:
             return None
         if not pane.drag_dest_find_target(context, None):
             return None
@@ -130,56 +128,46 @@ def enable_uploads(window):
             clear()
             hover = active
             hover.get_style_context().add_class("drop-target")
-            window.drop_hint.set_text("Drop to upload to " + dest[1])
+            hint = "Drop to queue for " if app.busy or app.uploads else "Drop to upload to "
+            window.drop_hint.set_text(hint + dest[1])
             window.drop_hint.show()
         Gdk.drag_status(context, Gdk.DragAction.COPY, time)
         return True
 
     def drop(_, context, x, y, time):
-        nonlocal pending
         clear()
         dest = target(context, x, y)
         if not dest:
             return False
-        pending = (context, app.generation, app.serial, *dest[:2])
+        # Capture the target at drop time. A finishing upload can change the
+        # task serial before GTK delivers URI data without changing accounts.
+        pending[context] = (app.generation, app.client.api, *dest[:2])
         pane.drag_get_data(context, Gdk.Atom.intern("text/uri-list", False), time)
         return True
 
     def received(_, context, x, y, data, info, time):
-        nonlocal pending
-        request, pending = pending, None
+        request = pending.pop(context, None)
         clear()
         ok = False
         try:
-            if not request or request[:3] != (context, app.generation, app.serial) or not available(app):
+            if (not request or request[0] != app.generation
+                    or request[1] is not app.client.api or app.stopping or app.exiting
+                    or not app.connected):
                 return
             if data.get_length() <= 0 or data.get_length() > 1024 * 1024:
-                raise UserError("Drop a smaller group of local files.")
+                raise UserError("Drop a smaller group of local files or folders.")
             paths = incoming(data.get_uris())
-            GLib.idle_add(confirm, request[1:], paths)
+            GLib.idle_add(prepare, request, paths)
             ok = True
         except (UserError, UnicodeError) as exc:
             app.message(str(exc) if isinstance(exc, UserError) else "Invalid file name.")
         finally:
             Gtk.drag_finish(context, ok, False, time)
 
-    def confirm(request, paths):
-        generation, serial, parent, name = request
-        if (generation, serial) != (app.generation, app.serial) or not available(app):
-            return False
-        title = f"Upload {len(paths)} files?" if len(paths) > 1 else "Upload this file?"
-        account = (app.profile or {}).get("email") or app.options.label
-        detail = f"{app.options.label} · {account}\nFolder  {name}\n\n" + "\n".join(
-            str(p) for p in paths[:4]
-        )
-        if len(paths) > 4:
-            detail += f"\n… and {len(paths) - 4} more"
-        if (
-            app._dialog(title, detail, accept="Upload")
-            and available(app)
-            and generation == app.generation
-        ):
-            app.upload_paths(paths, parent, dropped=True)
+    def prepare(request, paths):
+        generation, api, parent, name = request
+        if generation == app.generation and api is app.client.api:
+            app.upload_paths(paths, parent, review=True, destination=name)
         return False
 
     pane.connect("drag-motion", motion)

@@ -109,6 +109,14 @@ Use the panel menu to disconnect, open your default file manager, sync offline c
 
 ## Drag and drop
 
+Gclsync 0.7.1 checks a mixed selection locally before upload. In this Cinnamon example a folder and a file will go into **Camera uploads**. The review shows the total size, subfolder count and skipped entries.
+
+[![Folder upload review on a simulated Google Drive account](screenshots/folder-upload.png)](screenshots/folder-upload.png)
+
+One transfer is at 62% and one job is waiting. Choose **Add to queue** to append a new selection. **Cancel** dismisses this prompt and leaves the existing work in place.
+
+[![Reviewing another upload while the current one continues](screenshots/upload-queue.png)](screenshots/upload-queue.png)
+
 Here the highlighted folder and bottom banner confirm that **Camera uploads** will receive the file. A confirmation dialog follows the drop. To download a file, drag it from Gclsync to an ordinary Nemo folder or to the Cinnamon desktop on X11.
 
 [![A file being dragged onto Camera uploads with the destination banner visible](screenshots/drag-upload.png)](screenshots/drag-upload.png)

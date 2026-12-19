@@ -52,7 +52,7 @@ class DropTests(unittest.TestCase):
             with self.assertRaises(UserError):
                 drops.incoming(items)
 
-    def test_batch_requires_real_local_files(self):
+    def test_batch_accepts_local_trees_and_rejects_explicit_symlinks(self):
         f = self.base / "f"
         f.write_text("test")
         link = self.base / "symlink"
@@ -62,10 +62,17 @@ class DropTests(unittest.TestCase):
         (directory / "inside").touch()
         alias = self.base / "alias"
         alias.symlink_to(directory)
-        drops.validate_files([f, directory / "inside"])
-        for bad in [link, directory, alias / "inside"]:
+        from gclsync_app.batch_upload import BatchUpload
+
+        client = Client(Mock(), Event(), self.base)
+        client.api = Mock()
+        batch = BatchUpload([f, directory], "root")
+        batch.scan(client)
+        self.assertEqual((batch.files, batch.folders), (2, 1))
+        for bad in [link, alias, alias / "inside"]:
             with self.assertRaises(UserError):
-                drops.validate_files([f, bad])
+                BatchUpload([f, bad], "root").scan(client)
+        self.assertFalse(client.api.mock_calls)
 
     def test_xds_destination_must_match_the_proposed_name(self):
         self.assertEqual(drops.destination("file:///tmp/part%201", "part 1"), Path("/tmp/part 1"))
@@ -95,6 +102,24 @@ class DropTests(unittest.TestCase):
             client.save_copy({"id": "abc"}, drops.destination(dst.as_uri(), dst.name))
         self.assertEqual(dst.read_text(), "existing")
         client.api.download.assert_not_called()
+
+    def test_drop_queue_is_scoped_to_the_current_upload_and_its_metadata_refresh(self):
+        app = Mock(connected=True, busy=True, stopping=False, exiting=False, _modal=0, view="folder")
+        for task in ("upload", "upload-scan", "upload-refresh"):
+            app._task_kind = task
+            self.assertTrue(drops.accepts_uploads(app))
+            self.assertFalse(drops.available(app))
+        for task in ("download", "sync", "update", None):
+            app._task_kind = task
+            self.assertFalse(drops.accepts_uploads(app))
+        app._task_kind = "upload"
+        for key, value in (("connected", False), ("stopping", True), ("exiting", True),
+                           ("_modal", 1), ("view", "trash")):
+            with self.subTest(key=key):
+                old = getattr(app, key)
+                setattr(app, key, value)
+                self.assertFalse(drops.accepts_uploads(app))
+                setattr(app, key, old)
 
     def test_drop_only_in_idle_connected_session(self):
         app = Mock(connected=True, busy=False, stopping=False, exiting=False, _modal=0)

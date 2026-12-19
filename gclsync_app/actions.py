@@ -7,7 +7,7 @@ from urllib.parse import urlencode, urlsplit
 from gi.repository import Gtk, Gdk, GLib, Gio
 from .batch_actions import SelectionActions
 from .batch_change import can_move
-from .client import FOLDER, SHORTCUT, GOOGLE, EDITORS
+from .client import FOLDER, SHORTCUT, GOOGLE, EDITORS, bytes_text
 from . import diagnostics, themes
 
 
@@ -434,7 +434,12 @@ class Actions(SelectionActions):
         self.submit(title, job, done, retry=retry)
 
     def new_actions(self):
-        rows = [("New folder…", lambda: self.create("folder")), ("Upload files…", self.upload), None]
+        rows = [
+            ("New folder…", lambda: self.create("folder")),
+            ("Upload files…", self.upload),
+            ("Upload folders…", lambda: self.upload(folders=True)),
+            None,
+        ]
         for kind in ("document", "spreadsheet", "presentation") if self.supports("native") else ():
             rows.append((EDITORS[kind] + "…", lambda k=kind: self.create(k)))
         if self.pending_move:
@@ -457,10 +462,15 @@ class Actions(SelectionActions):
 
         self.change("Creating " + name, create_item)
 
-    def upload(self):
-        parent = self.parent_id
+    def upload(self, *, folders=False):
+        if not self._available() or self.view != "folder":
+            return
+        parent, title = self.parent_id, self.title
         chooser = Gtk.FileChooserNative.new(
-            "Upload to " + self.title, self.host, Gtk.FileChooserAction.OPEN, "Upload", "Cancel"
+            ("Choose folders for " if folders else "Upload to ") + title,
+            self.host,
+            Gtk.FileChooserAction.SELECT_FOLDER if folders else Gtk.FileChooserAction.OPEN,
+            "Review" if folders else "Upload", "Cancel",
         )
         chooser.set_local_only(True)
         chooser.set_select_multiple(True)
@@ -470,22 +480,37 @@ class Actions(SelectionActions):
             paths = [Path(p) for p in chooser.get_filenames()]
         finally:
             chooser.destroy()
-        self.upload_paths(paths, parent)
+        self.upload_paths(paths, parent, review=folders, destination=title)
 
-    def upload_paths(self, paths, parent, *, dropped=False):
-        if not paths or not self.connected or self.busy:
-            return
-        completed = set()
-        title = "Upload " + paths[0].name + (f" and {len(paths) - 1} more" if len(paths) > 1 else "")
+    def _review_upload(self, batch, destination, *, queued=False):
+        from .batch_change import item_name
 
-        def work():
-            if dropped:
-                from .drops import validate_files
+        roots = [
+            {"name": str(p), "mimeType": FOLDER if p in batch.root_folders else ""}
+            for p in batch.paths
+        ]
+        account = (self.profile or {}).get("email")
+        service = self.options.label + (" · " + account if account else "")
+        target = item_name({"name": destination})
+        detail = f"{service}\nDestination · {target}\n\n"
+        detail += f"{batch.files:,} file{'s' if batch.files != 1 else ''}"
+        if batch.folders:
+            detail += f" · {batch.folders:,} folder{'s' if batch.folders != 1 else ''}"
+        detail += " · " + bytes_text(batch.size)
+        if batch.folders:
+            detail += "\nIncludes subfolders and empty folders. Local originals stay in place."
+        if batch.skipped:
+            detail += (
+                f"\nSkipped {batch.skipped:,} hidden, linked or unsupported "
+                f"entr{'y' if batch.skipped == 1 else 'ies'}."
+            )
+        if queued:
+            detail += "\nThe current transfer will continue. This selection will follow in order."
+        accept = "Add to queue" if queued else "Upload"
+        return self._review(roots, "Upload to " + target + "?", detail, accept)
 
-                validate_files([p for i, p in enumerate(paths, 1) if i not in completed])
-            return self.client.upload(paths, parent, completed)
-
-        self.change(title, work, retry="upload")
+    def upload_paths(self, paths, parent, *, review=True, destination=None):
+        self.uploads.add(paths, parent, destination or self.title, review)
 
     def save(self, f):
         from .drive import export_name

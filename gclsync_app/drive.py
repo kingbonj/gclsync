@@ -160,7 +160,13 @@ def _session_url(url):
     return url
 
 
+def _source_stamp(st):
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
 class Drive:
+    checks_source_stamp = True
+
     def __init__(self, token, progress=None, cancel=None):
         self._token = token
         self.progress = progress or (lambda message, done, total: None)
@@ -771,7 +777,7 @@ class Drive:
                 raise Conflict("Drive returned a different item. Check the online copy.")
         return result
 
-    def upload(self, path: Path, parent, *, name=None, file_id=None, etag=None):
+    def upload(self, path: Path, parent, *, name=None, file_id=None, etag=None, source_stamp=None):
         """Upload or resume a regular file, binding a session to its complete content.
 
         Recheck the original before committing. Drive v3 does not document an
@@ -796,6 +802,8 @@ class Drive:
             initial = os.fstat(fd)
             if not stat.S_ISREG(initial.st_mode):
                 raise DriveError("Upload a regular file.")
+            if source_stamp is not None and _source_stamp(initial) != source_stamp:
+                raise Conflict("The selected file changed. Review it and start a new upload.")
             size = initial.st_size
 
             def unchanged():

@@ -433,7 +433,7 @@ class OneDrive(_Provider):
                 raise
             self.progress("Uploading", position, size)
 
-    def upload(self, path, parent, *, name=None, file_id=None, etag=None):
+    def upload(self, path, parent, *, name=None, file_id=None, etag=None, source_stamp=None):
         self._check()
         if file_id is not None:
             dest, headers, behavior = _endpoint(file_id), {"If-Match": _tag(etag)}, "replace"
@@ -442,7 +442,7 @@ class OneDrive(_Provider):
             dest = _endpoint(parent) + ":/" + quote(name, safe="") + ":"
             headers, behavior = {}, "fail"
         digest = _Digest()
-        with _source(path) as (src, size, unchanged):
+        with _source(path, source_stamp) as (src, size, unchanged):
             if size:
                 raw = self._upload_session(
                     dest, headers, behavior, src, size, unchanged, digest, file_id

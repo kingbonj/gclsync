@@ -14,7 +14,7 @@
   <a href="docs/testing.md">Testing</a>
 </p>
 
-**0.7.0 source preview.** [Select files and folders together](docs/guide.md#select-multiple-files-and-folders) to download, move or remove them. This checkout also adds OneDrive, detachable tabs, grid view and resizable columns. It improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
+**0.7.1 source preview.** [Upload whole folders or add another drop to the queue](docs/guide.md#drag-and-drop) while a transfer runs. [Select files and folders together](docs/guide.md#select-multiple-files-and-folders) to download, move or remove them. This checkout also adds OneDrive, detachable tabs, grid view and resizable columns. It improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
 
 Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
@@ -48,10 +48,16 @@ Drag a selection box or tick checkboxes in either view. Ctrl+click adds individu
 
 [![Four selected files and folders in Grid view with Download, Move and Trash actions](docs/screenshots/selection-grid.png)](docs/screenshots.md#list-and-grid)
 
+## Folder uploads and queue
+
+Drag another selection in while an upload is running. Confirm its destination and choose **Add to queue**. The current upload continues. Click the queued count to remove a waiting job. [Read about cancellations, retries and skipped entries](docs/guide.md#drag-and-drop).
+
+[![An upload in progress on Cinnamon with a separate folder and file ready to join the queue](docs/screenshots/upload-queue.png)](docs/screenshots.md#drag-and-drop)
+
 ## How it works
 
 - **Connect manually.** Use the window or panel menu to enable or disable a service. Google Drive supports [browser sign-in](docs/guide.md#google-sign-in-without-gnome) or an existing GNOME Online Accounts login.
-- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop local files into either view or onto a folder. Drag out to compatible X11 destinations or choose **Save a copy** on Wayland. Both actions preserve the original.
+- **[Drag files both ways](docs/guide.md#drag-and-drop).** Drop files and folders into either view or onto a folder. Review the destination and choose **Upload** or **Add to queue**. Drag out to compatible X11 destinations or choose **Save a copy** on Wayland. Both actions preserve the original.
 - **Browse in your file manager.** Use Dolphin, GNOME Files, Nemo, Thunar or another default directory handler. Double-click a folder to load its contents. Gclsync installs no file manager extension and creates no cloud mount.
 - **[Choose offline copies](docs/guide.md#offline-files-and-recovery).** Browse listings without downloading files. Choose **Save a copy** for a one-time download or **Available offline** to keep a file in sync. Confirming an entire folder includes subfolders and future additions.
 - **[Edit offline](docs/guide.md#editing-offline-files).** Save changes locally and reconnect to sync them. If both copies changed, review the conflict and recover your edits separately.

@@ -241,6 +241,11 @@ class Page(Gtk.Box):
         self.progress = add(footer, Gtk.ProgressBar())
         self.progress.set_size_request(138, -1)
         self.amount = add(footer, label("", "number"))
+        self.queue_button = add(
+            footer, button("Queue", lambda: self.show_menu(self.queue_button, app.uploads.menu()),
+                           None, "flat", "Review or remove waiting uploads")
+        )
+        self.queue_count = self.queue_button.get_child().get_children()[0]
         self.retry = add(
             footer,
             button(
@@ -492,7 +497,7 @@ class Page(Gtk.Box):
             self._popup.popup_at_widget(anchor, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, None)
 
     def _activate(self, rows, row):
-        if getattr(row, "item", None):
+        if not self.a.busy and getattr(row, "item", None):
             self.a.open_item(row.item)
 
     def selected_items(self):
@@ -544,6 +549,8 @@ class Page(Gtk.Box):
         return next((row for key, row in self.selection.rows.items() if key in self.selection.ids), None)
 
     def _item_menu(self, row, anchor, event=None):
+        if self.a.busy:
+            return
         if row.item["id"] not in self.selection.ids:
             self.selection.click(row)
         if len(self.selection.ids) > 1:
@@ -820,7 +827,7 @@ class Page(Gtk.Box):
         if data:
             self._append_rows(data, previous=previous)
         else:
-            title, detail = ("Nothing here yet", "Drop files here or use New to upload.")
+            title, detail = ("Nothing here yet", "Drop files or folders here, or use New to upload.")
             if off:
                 title, detail = (
                     "No offline files",
@@ -861,6 +868,11 @@ class Page(Gtk.Box):
         self.service_link.set_sensitive(not a.busy)
         self.website_link.set_sensitive(not a.busy)
         self.settings_button.set_sensitive(not a.busy)
+        self.queue_button.set_visible(bool(a.uploads))
+        if a.uploads:
+            count = f"{len(a.uploads)} queued"
+            self.queue_count.set_text(count)
+            self.queue_button.get_accessible().set_name(count + " · Review or remove uploads")
         self.retry.set_visible(bool(a.retries) and not a.busy)
         if a.retries:
             self.retry.set_tooltip_text(
@@ -910,14 +922,17 @@ class Page(Gtk.Box):
             self.back,
             self.nemo,
             self.search,
-            self.rows,
-            self.grid,
             self.view_switch,
             self.account,
             self.query,
             *self.nav.values(),
         ]:
             obj.set_sensitive(not a.busy)
+        # With insensitive children GTK reports descendant-relative drop
+        # coordinates to the pane. Keep hit testing live during uploads,
+        # and guard activation / context actions at their handlers instead.
+        for files in (self.rows, self.grid):
+            files.set_sensitive(not a.busy or drops.accepts_uploads(a))
         self.status_icon.set_from_icon_name(
             "dialog-warning-symbolic"
             if a.error

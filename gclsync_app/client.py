@@ -230,22 +230,3 @@ class Client:
             else:
                 os.link(part, dest)
         return dest
-
-    def upload(self, paths, parent, completed=None):
-        # Reuse this set for user-initiated retries of a multi-file selection.
-        if completed is None:
-            completed = set()
-        total = len(paths)
-        for i, path in enumerate(paths, 1):
-            if i in completed:
-                continue
-            if self.cancel.is_set():
-                from .drive import Cancelled
-
-                raise Cancelled("Cancelled")
-            self.progress(f"Uploading {i} of {total} · {path.name}", 0, 0)
-            if not path.is_file() or path.is_symlink():
-                raise UserError("Select regular files for upload.")
-            self.api.upload(path, parent)
-            completed.add(i)
-        return total

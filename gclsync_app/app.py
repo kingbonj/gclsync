@@ -23,6 +23,7 @@ from .panel import Indicator, Panel
 from .actions import Actions
 from .batch_actions import count_text
 from .batch_change import ChangeReport
+from .upload_queue import UploadQueue
 
 
 class Session(Actions):
@@ -68,6 +69,8 @@ class Session(Actions):
         self._stall_source = 0
         self.waiting = False
         self.retries = []
+        self._task_kind = None
+        self.uploads = UploadQueue(self)
         self.invalid_settings = owner.invalid_settings
         self.theme, self.dark = self.options.theme, self.options.dark
 
@@ -127,7 +130,7 @@ class Session(Actions):
             self.present_window()
             if not self._dialog(
                 "Retry the unfinished uploads?",
-                "Completed files are skipped. If the server received the final bytes without sending a reply, check the destination first to avoid a duplicate.",
+                "Completed files and folders are skipped. If the server did not reply, check the destination before retrying.",
                 accept="Retry",
             ):
                 return
@@ -267,6 +270,8 @@ class Session(Actions):
             lines = ["Connected to " + provider]
         else:
             lines = [provider]
+        if self.uploads:
+            lines.append(f"{len(self.uploads)} queued")
         if self.retries and not self.busy and not self.stopping:
             lines.append("Retry available")
 
@@ -448,10 +453,11 @@ class Session(Actions):
             self.update()
         return False
 
-    def submit(self, title, job, then=None, *, quiet=False, cleanup=False, retry=None):
+    def submit(self, title, job, then=None, *, quiet=False, cleanup=False, retry=None, kind=None):
         if (self._modal and not cleanup) or self.busy or (self.stopping and not cleanup):
             return
         self.busy = True
+        self._task_kind = kind or retry
         self.serial += 1
         self._last_activity = time.monotonic()
         if retry:
@@ -489,6 +495,7 @@ class Session(Actions):
         self._stall_source = 0
         self.waiting = False
         self.busy = False
+        self._task_kind = None
         self._operation = ""
         self.total = self.done = 0
         if cleanup:
@@ -501,6 +508,10 @@ class Session(Actions):
         # Deliver its report and reload metadata instead of offering a destructive replay.
         if isinstance(result, ChangeReport) and exc is None:
             self.cancel.clear()
+        if retry == "upload":
+            # One metadata reload after the queue drains, including partial
+            # transfers. The next approved upload keeps its original target.
+            self.uploads.dirty = True
         if retry and (exc or self.cancel.is_set()):
             callback = (
                 self.refresh
@@ -514,7 +525,7 @@ class Session(Actions):
             if self.connecting:
                 self.disable()
                 return False
-            if self.connected and retry != "update":
+            if self.connected and retry not in ("update", "upload"):
                 self.inspect_after_cancel()
                 return False
         elif exc:
@@ -532,7 +543,7 @@ class Session(Actions):
                 else f"Could not finish this request ({name})."
             )
             self.message((title + " failed · " if retry else "") + reason)
-            if self.connected and retry != "update" and (not quiet or retry):
+            if self.connected and retry not in ("update", "upload") and (not quiet or retry):
                 self.inspect_after_cancel()
                 return False
         else:
@@ -728,6 +739,7 @@ class Session(Actions):
             return
         self.generation += 1
         self.stopping = True
+        self.uploads.clear()
         self.cancel.set()
         self.drop_monitors()
         self.status = "Disconnecting safely…"
@@ -813,6 +825,7 @@ class Session(Actions):
         self._plan()
 
     def _plan(self):
+        self.uploads.pump()
         if self._modal or self.busy or self.stopping or not self._changes or not self.connected:
             return
         if self._timeout:
@@ -960,7 +973,7 @@ class Session(Actions):
         if query and self.connected and not self.busy:
             self._browse(("search", "root", None, query, "Search results"), [self.location()])
 
-    def refresh(self, initial=False, sync=True):
+    def refresh(self, initial=False, sync=True, *, after_upload=False):
         if self.busy or not self.connected:
             return
         v, p, t, q, _ = self.location()
@@ -988,6 +1001,8 @@ class Session(Actions):
             work,
             ready,
             retry="sync" if sync else None,
+            quiet=after_upload,
+            kind="upload-refresh" if after_upload else None,
         )
         if initial:
             self.render()

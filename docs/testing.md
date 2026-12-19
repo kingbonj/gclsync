@@ -2,6 +2,15 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+## Folder uploads and queue in 0.7.1
+
+The Linux and graphical Debian runs passed 378 distinct tests between them. The four provider adapters were tested with simulated HTTP responses. The Cinnamon pointer tests used Nemo, an isolated desktop and a recording provider. The tests did not write to a live cloud account.
+
+1. In List and Grid, drag a directory containing a nested tree, an empty directory, a zero-byte file, Unicode names and two files with the same basename in different directories. Check the destination and totals. Cancel and verify that no provider request was made. Repeat and approve, then compare paths and bytes.
+2. Drop a mix of files and directories onto a folder. Check that hidden children, links and temporary references are counted as skipped. Replace a local file between selection and opening it and verify no replacement bytes are sent.
+3. Hold an upload on its second file. Decline another drop, then queue a folder onto a subfolder and a file into the current folder. Verify the count goes from zero to one to two. Release the first upload. Check the order, parent IDs and bytes. The provider must receive a single stream of upload requests.
+4. Finish the active job while a confirmation is open. Verify that the new job starts only after approval. Remove a waiting job, interrupt an active job and retry. Check that unrelated jobs survive, completed work is skipped and an unconfirmed folder creation never silently adopts a namesake.
+
 ## Multi-selection in 0.7.0
 
 The Linux and graphical Debian runs passed 345 distinct tests between them, including 44 new checks. The Cinnamon pointer tests used 1× and 2× scaling. The tests use simulated files and providers. No live account is needed. The batch download fixtures exercise the Google Drive, OneDrive, Dropbox and Nextcloud adapters with simulated HTTP responses.

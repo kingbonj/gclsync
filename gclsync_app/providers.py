@@ -27,7 +27,7 @@ from xml.sax.saxutils import escape
 import requests
 
 from . import __version__, network
-from .drive import Cancelled, Conflict, DriveError, FOLDER, NotFound, Stalled
+from .drive import Cancelled, Conflict, DriveError, FOLDER, NotFound, Stalled, _source_stamp
 
 _BLOCK = 4 * 1024 * 1024
 _NC_CHUNK = 8 * 1024 * 1024
@@ -62,17 +62,15 @@ def _json(response):
     raise DriveError("The provider returned incomplete metadata. Refresh and try again.")
 
 
-def _source_stamp(st):
-    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
-
-
 @contextmanager
-def _source(path):
+def _source(path, source_stamp=None):
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as stream:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
             raise DriveError("Choose a regular file to upload.")
+        if source_stamp is not None and _source_stamp(st) != source_stamp:
+            raise Conflict("The selected file changed. Review it and start a new upload.")
 
         def unchanged():
             if _source_stamp(os.fstat(fd)) != _source_stamp(st):
@@ -93,6 +91,8 @@ class _Offset(Conflict):
 
 
 class _Provider:
+    checks_source_stamp = True
+
     def __init__(self, token, progress=None, cancel=None):
         self._token = token
         self.cancel = cancel if cancel is not None else Event()
@@ -535,7 +535,7 @@ class Dropbox(_Provider):
                 return remote
             raise Conflict("Dropbox may have saved this file. Refresh before retrying.") from None
 
-    def upload(self, path, parent, *, name=None, file_id=None, etag=None):
+    def upload(self, path, parent, *, name=None, file_id=None, etag=None, source_stamp=None):
         self._check()
         if file_id is not None:
             if not etag or not re.fullmatch("[a-zA-Z0-9]+", etag):
@@ -547,7 +547,7 @@ class Dropbox(_Provider):
             mode = "add"
         commit = {"path": dest, "mode": mode, "autorename": False, "strict_conflict": True}
         digest = _DropboxHash()
-        with _source(path) as (src, size, unchanged):
+        with _source(path, source_stamp) as (src, size, unchanged):
             position, session = 0, None
             stamp = _source_stamp(os.fstat(src.fileno()))
             prior = self._uploads.pop(dest, None)
@@ -1098,7 +1098,7 @@ class Nextcloud(_Provider):
         if count != size or actual.digest() != digest.digest():
             raise Conflict("The assembled contents differ. Keep the local file and inspect Nextcloud.")
 
-    def upload(self, path, parent, *, name=None, file_id=None, etag=None):
+    def upload(self, path, parent, *, name=None, file_id=None, etag=None, source_stamp=None):
         self._check()
         if file_id is None:
             target = self._folder(parent) + "/" + _name(Path(path).name if name is None else name)
@@ -1111,7 +1111,7 @@ class Nextcloud(_Provider):
                 raise Conflict("Nextcloud changed. Your local copy was preserved.")
             target = self._paths[file_id]
             headers = {"If-Match": expected}
-        with _source(path) as (src, size, unchanged):
+        with _source(path, source_stamp) as (src, size, unchanged):
             headers.update({"Content-Length": str(size), "Content-Type": _BINARY})
             self.progress("Uploading", 0, size)
             chunked = None
