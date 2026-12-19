@@ -21,6 +21,8 @@ from .tabs import Window
 from . import diagnostics, preferences, themes
 from .panel import Indicator, Panel
 from .actions import Actions
+from .batch_actions import count_text
+from .batch_change import ChangeReport
 
 
 class Session(Actions):
@@ -434,7 +436,11 @@ class Session(Actions):
                 self.waiting = False
                 self._stall_source = GLib.timeout_add_seconds(12, self._watch_stall)
             if msg.startswith(("Uploading ", "Downloading ")) or (
-                not (done or total) and msg.startswith(("Checking ", "Creating ", "Loading "))
+                not (done or total)
+                and msg.startswith((
+                    "Checking ", "Creating ", "Loading ", "Moving ", "Trashing ",
+                    "Restoring ", "Deleting ",
+                ))
             ):
                 self._operation = msg
             self.status = msg
@@ -491,6 +497,10 @@ class Session(Actions):
         if self.stopping:
             self._release()
             return False
+        # A cancelled mutation still has an exact count of provider acknowledgements.
+        # Deliver its report and reload metadata instead of offering a destructive replay.
+        if isinstance(result, ChangeReport) and exc is None:
+            self.cancel.clear()
         if retry and (exc or self.cancel.is_set()):
             callback = (
                 self.refresh
@@ -734,7 +744,7 @@ class Session(Actions):
         self.items = []
         self.history = []
         self.quota = {}
-        self.pending_move = None
+        self.pending_move = self.move_origin = None
         self.retries.clear()
         self.parent_id = "root"
         self.drive_id = None
@@ -910,7 +920,7 @@ class Session(Actions):
             self.view, self.parent_id, self.drive_id, self.query, self.title = loc
             self.history = history
             self.items = items
-            self.status = f"{len(items)} items · Online"
+            self.status = count_text(items) + " · Online"
             self.render()
 
         self.submit("Loading " + title, lambda: self.client.browse(view, parent, query, team), ready)
@@ -967,7 +977,7 @@ class Session(Actions):
                 self.retries = [r for r in self.retries if r[3] != "sync"]
             if items is not None:
                 self.items = items
-                self.status = f"{len(items)} items · Online"
+                self.status = count_text(items) + " · Online"
             elif sync:
                 self.status = "Sync complete"
             self.set_local(local)

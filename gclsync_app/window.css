@@ -165,3 +165,21 @@ window.gs-workspace.csd.tiled > decoration {margin:0; box-shadow:none;}
 .gs-workspace scrolledwindow scrollbar button {
     padding:0; border:0; min-width:0; min-height:0; background:transparent;
 }
+
+.gs-window checkbutton.file-check {padding:0; margin:0; min-width:20px; min-height:20px;}
+.gs-window checkbutton.file-check check {
+    min-width:15px; min-height:15px; margin:0; box-shadow:none;
+    border:1px solid @gs_muted; border-radius:4px; background:@gs_base;
+}
+.gs-window checkbutton.file-check:hover check {border-color:@gs_accent;}
+.gs-window checkbutton.file-check check:checked,
+.gs-window checkbutton.file-check check:indeterminate {
+    background:@gs_primary; color:@gs_onprimary; border-color:@gs_primary;
+}
+.gs-window checkbutton.file-check check:checked {-gtk-icon-source:-gtk-icontheme("object-select-symbolic");}
+.gs-window checkbutton.file-check check:indeterminate {-gtk-icon-source:-gtk-icontheme("list-remove-symbolic");}
+.gs-window .selection-actions button {padding:6px 9px;}
+.gs-window .selection-actions button label {font-size:13px;}
+.gs-window .selection-band {background:alpha(@gs_accent,.16); border:1px solid @gs_accent; border-radius:2px;}
+.gs-window .move-bar {background:@gs_selected; padding:6px 16px;}
+.gs-window .move-bar button.primary {padding:5px 10px;}

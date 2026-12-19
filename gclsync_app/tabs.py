@@ -203,5 +203,5 @@ class Window(Gtk.ApplicationWindow):
         elif mods == ctrl and Gdk.KEY_1 <= key <= Gdk.KEY_4:
             self.notebook.set_current_page(key - Gdk.KEY_1)
         else:
-            return False
+            return page.selection.handle_key(widget, event)
         return True

@@ -8,11 +8,25 @@ These screenshots use simulated accounts and files. Select an image to see it at
 
 ## List and grid
 
-Gclsync 0.6.3 on Cinnamon with Gruvbox Dark. The same eight demo items appear in both layouts. [Resize a column or change the view](guide.md#file-views-and-column-widths) without downloading any files.
+Gclsync 0.7.0 on Cinnamon with Gruvbox Dark. The same eight demo items appear in both layouts. [Resize a column or change the view](guide.md#file-views-and-column-widths) without downloading any files.
 
 [![List view with draggable column dividers](screenshots/list-view.png)](screenshots/list-view.png)
 
 [![Grid view showing file types, stars and availability](screenshots/grid-view.png)](screenshots/grid-view.png)
+
+Drag across rows to select them, then tick a folder to add it. The toolbar shows the total and the available actions. [How selection works](guide.md#select-multiple-files-and-folders).
+
+[![Selection box crossing three List rows](screenshots/drag-box.png)](screenshots/drag-box.png)
+
+[![A folder and three files checked in the selection column](screenshots/selection-list.png)](screenshots/selection-list.png)
+
+Switching to Grid keeps the same four items checked.
+
+[![Four checked tiles and a partly selected header checkbox](screenshots/selection-grid.png)](screenshots/selection-grid.png)
+
+Choose **Move**, browse to the destination and select **Move here** to review the items before confirming.
+
+[![Move here and Cancel above the destination folder](screenshots/selection-move.png)](screenshots/selection-move.png)
 
 ## Tabs and windows
 

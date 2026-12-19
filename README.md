@@ -14,7 +14,7 @@
   <a href="docs/testing.md">Testing</a>
 </p>
 
-**0.6.3 source preview.** This checkout adds OneDrive, detachable tabs, grid view and resizable columns. It also improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
+**0.7.0 source preview.** [Select files and folders together](docs/guide.md#select-multiple-files-and-folders) to download, move or remove them. This checkout also adds OneDrive, detachable tabs, grid view and resizable columns. It improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
 
 Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
@@ -44,7 +44,9 @@ Drag a service tab to reorder it, drop it on the desktop to give it a window of 
 
 Switch views beside Refresh or drag a column divider to resize it. Each service remembers its own layout. Grid view uses local icons, so browsing never downloads previews. On Cinnamon, left-click the cloud in the tray to minimise all Gclsync windows and click again to maximise them.
 
-[![Grid view with two folders and six online files](docs/screenshots/grid-view.png)](docs/guide.md#file-views-and-column-widths)
+Drag a selection box or tick checkboxes in either view. Ctrl+click adds individual items and Shift+click selects a range. The toolbar shows how many items you selected and which actions are available. [See the steps and provider limits](docs/guide.md#select-multiple-files-and-folders).
+
+[![Four selected files and folders in Grid view with Download, Move and Trash actions](docs/screenshots/selection-grid.png)](docs/screenshots.md#list-and-grid)
 
 ## How it works
 

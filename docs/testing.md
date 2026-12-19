@@ -2,6 +2,16 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+## Multi-selection in 0.7.0
+
+The Linux and graphical Debian runs passed 345 distinct tests between them, including 44 new checks. The Cinnamon pointer tests used 1× and 2× scaling. The tests use simulated files and providers. No live account is needed. The batch download fixtures exercise the Google Drive, OneDrive, Dropbox and Nextcloud adapters with simulated HTTP responses.
+
+1. In List and Grid, drag through several rows or tiles in both directions. Compare the highlighted items, checkmarks and selection count. Check Ctrl+click, Shift+click, Ctrl+A, Esc and the partly checked header. Switch views and detach the tab. Check that none of these steps requests file contents.
+2. Select a file and a folder. Cancel the folder download and check for zero file requests. Confirm a second attempt and verify nested content, empty folders and duplicate names. Cancel a transfer and retry on the original connection. Completed copies must be left in place.
+3. Choose **Move**, navigate to another folder and cancel. Repeat with confirmation. Verify the provider received only the selected IDs. Try moving a folder into itself and ensure the request is blocked.
+4. Check the removal confirmation with a simulated provider. Cancel once and verify there are no changes. Interrupt a confirmed batch after the first acknowledgement. Confirm the count in **Activity**, a refreshed listing and no automatic retry. Verify **Restore** in Google Trash and disabled removal in Nextcloud.
+5. Drag a single file by its icon to a supported X11 file manager. Repeat with a checked group and verify that the group stays selected and no single file is silently exported.
+
 ## File views and desktop controls in 0.6.3
 
 The unprivileged Linux and graphical Debian runs together passed 301 distinct tests. The desktop tests use simulated accounts. The graphical checks cover per-service layout preferences, list alignment with scrollbars, drag targets, selection, offline files, paging, detached windows and pending dialogs.

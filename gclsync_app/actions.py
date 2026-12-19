@@ -5,6 +5,8 @@ from pathlib import Path
 import os
 from urllib.parse import urlencode, urlsplit
 from gi.repository import Gtk, Gdk, GLib, Gio
+from .batch_actions import SelectionActions
+from .batch_change import can_move
 from .client import FOLDER, SHORTCUT, GOOGLE, EDITORS
 from . import diagnostics, themes
 
@@ -16,9 +18,7 @@ def web_link(f):
     return "https://drive.google.com/open?" + urlencode(params)
 
 
-class Actions:
-    pending_move = None
-
+class Actions(SelectionActions):
     def _run_modal(self, dialog):
         # File pickers and GTK dialogs run nested event loops. A tray
         # disconnect invalidates their result even if login starts again.
@@ -45,7 +45,9 @@ class Actions:
             dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button(accept, Gtk.ResponseType.OK)
         dialog.set_default_response(
-            Gtk.ResponseType.CANCEL if cancel and widget is None else Gtk.ResponseType.OK
+            Gtk.ResponseType.CANCEL
+            if cancel and (widget is None or isinstance(widget, Gtk.ScrolledWindow))
+            else Gtk.ResponseType.OK
         )
         themes.style_dialog(self, dialog)
         dialog.show_all()
@@ -585,32 +587,6 @@ class Actions:
         else:
             self.change("Renaming item", lambda: api.update(f["id"], name=name))
 
-    def start_move(self, f):
-        self.pending_move = f
-        self.status = "Open a destination folder, then choose New → Move here"
-        self.update()
-
-    def clear_move(self):
-        self.pending_move = None
-        self.status = "Ready"
-        self.update()
-
-    def paste(self):
-        f = self.pending_move
-        if not f:
-            return
-        dest = self.parent_id
-        if dest in (f["id"], f["parents"][0]):
-            self.message("Choose a different destination.")
-            return
-        if self._dialog(
-            "Move “" + f["name"] + "” to “" + self.title + "”?",
-            "Access may change when you move an item between shared folders.",
-            accept="Move",
-        ):
-            self.pending_move = None
-            self.change("Moving item", lambda: self.client.api.move(f["id"], f["parents"][0], dest))
-
     def permissions(self, f):
         def show(items):
             lines = [
@@ -649,23 +625,6 @@ class Actions:
         ):
             self.change("Sharing item", lambda: self.client.api.share(f["id"], email, role))
 
-    def trash(self, f):
-        restore = f.get("trashed", False)
-        action = "Restore" if restore else "Move to Trash"
-        detail = (
-            "Return this item to Drive."
-            if restore
-            else "This will move the original in Google Drive to Trash."
-        )
-        if self.options.provider == "dropbox":
-            action = "Delete from Dropbox"
-            detail = "This removes the original from Dropbox. Recovery depends on the account retention period."
-        elif self.options.provider == "onedrive":
-            action = "Move to recycle bin"
-            detail = "This moves the original to the OneDrive recycle bin."
-        if self._dialog(action + " · " + f["name"] + "?", detail, accept=action):
-            self.change(action, lambda: self.client.api.update(f["id"], trashed=not restore))
-
     def file_actions(self, f):
         online = self.connected and self.view != "offline"
         folder = f["mimeType"] == FOLDER
@@ -674,9 +633,13 @@ class Actions:
         rows = []
         if online:
             if f.get("trashed") or self.view == "trash":
-                return [("Restore…", lambda: self.trash(dict(f, trashed=True)))]
+                if self.options.provider == "google" and caps.get("canUntrash", True):
+                    return [("Restore…", lambda: self.trash_selection((f,), True))]
+                return []
             if folder:
                 rows.append(("Open folder", lambda: self.inside(f)))
+                if not f.get("_team"):
+                    rows.append(("Download folder…", lambda: self.download_selection((f,))))
             if self.item_link(f):
                 rows += [
                     ("Open in browser", lambda: self.web(f)),
@@ -715,20 +678,12 @@ class Actions:
             rows.append(("Rename…", lambda: self.rename(f)))
         if not folder and caps.get("canCopy", True):
             rows.append(("Make a copy…", lambda: self.rename(f, True)))
-        if f.get("parents") and caps.get("canMoveItemWithinDrive", True):
-            rows.append(("Move to…", lambda: self.start_move(f)))
+        if not self.pending_move and self.supports("move") and can_move((f,)):
+            rows.append(("Move to…", lambda: self.start_move((f,))))
         if self.supports("permissions"):
             rows += [None, ("View access…", lambda: self.permissions(f))]
         if self.supports("share") and caps.get("canShare", True):
             rows.append(("Share…", lambda: self.share(f)))
         if self.supports("trash_item") and caps.get("canTrash", True):
-            rows += [
-                None,
-                (
-                    {"dropbox": "Delete from Dropbox…", "onedrive": "Move to recycle bin…"}.get(
-                        self.options.provider, "Move to Trash…"
-                    ),
-                    lambda: self.trash(f),
-                ),
-            ]
+            rows += [None, (self._trash_label(False) + "…", lambda: self.trash_selection((f,)))]
         return rows

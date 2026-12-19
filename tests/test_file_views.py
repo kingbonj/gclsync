@@ -9,7 +9,9 @@ from unittest.mock import Mock, patch
 
 
 @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"), "needs GTK")
-class FileViewTests(unittest.TestCase):
+class FileViewFixture:
+    """An isolated service page shared with the multi-selection tests."""
+
     @classmethod
     def setUpClass(cls):
         try:
@@ -90,6 +92,8 @@ class FileViewTests(unittest.TestCase):
             clock.disconnect(signal)
         self.assertTrue(self.GLib.source_remove(timer), "window did not complete a frame")
 
+
+class FileViewTests(FileViewFixture, unittest.TestCase):
     def widths(self):
         page = self.page
         # The body may reserve a scrollbar during layout. Give GTK time to
@@ -165,10 +169,12 @@ class FileViewTests(unittest.TestCase):
         self.assertEqual(page.listpane.get_visible_child_name(), "grid")
         self.assertEqual([c.item["id"] for c in page.grid.get_selected_children()], ["b"])
         self.assertFalse(page.headers.get_visible())
+        # MULTIPLE selection adds to the previous selection by default.
+        page.grid.unselect_all()
         page.grid.select_child(page.grid.get_child_at_index(1))
         page.list_button.clicked()
         self.assertEqual(page.listpane.get_visible_child_name(), "list")
-        self.assertEqual(page.rows.get_selected_row().item["id"], "a")
+        self.assertEqual([row.item["id"] for row in page.rows.get_selected_rows()], ["a"])
         self.assertTrue(page.headers.get_visible())
 
     def test_grid_actions_and_drop_target_follow_the_tile_under_the_pointer(self):

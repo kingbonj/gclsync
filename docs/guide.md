@@ -14,10 +14,10 @@ For other distributions, follow [the per-user source instructions](#per-user-ins
 
 ### Debian package
 
-Use the 0.6.3 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
+Use the 0.7.0 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
 
 ```sh
-sha256sum -c gclsync_0.6.3_all.deb.sha256 && sudo apt install ./gclsync_0.6.3_all.deb
+sha256sum -c gclsync_0.7.0_all.deb.sha256 && sudo apt install ./gclsync_0.7.0_all.deb
 ```
 
 Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
@@ -112,6 +112,28 @@ Drag a divider between column names to adjust the widths on either side. With a 
 
 Each service remembers its view and widths in a separate `view-<service>.json` beside `settings.json`. Moving a tab to another window keeps these choices. Offline files use fewer columns. Activity always uses a list.
 
+### Select multiple files and folders
+
+Drag a box from empty space, a gap between Grid tiles or a blank part of a List row. Drag to the top or bottom edge to scroll. Each selected item has a checkmark, and the toolbar shows the total. You can mix files and folders.
+
+| To do this | Use this control |
+| --- | --- |
+| Add or remove one item | Click its checkbox or Ctrl+click the item. |
+| Select a range | Click the first item, then Shift+click the last. |
+| Add a range or another box | Ctrl+Shift+click the last item or hold Ctrl while dragging a box. |
+| Select the entire folder or search result | Use the header checkbox or Ctrl+A. This includes loaded items behind **Show more**. |
+| Clear the selection | Press Esc or click the × beside the count. |
+
+Switching between List and Grid or detaching a tab keeps your selection. Opening another folder, refreshing the listing or disconnecting clears it. Selecting items only uses the current listing. It makes no network requests.
+
+**Download** asks for a local directory. Confirming a folder includes its supported files, empty folders and subfolders. Existing names get a number to avoid overwriting or merging copies. Explicitly selected file shortcuts can be resolved. Folder shortcuts, shortcuts inside folders and unsupported or restricted files are skipped. The result reports skipped items. These are one-time copies. Use **Available offline** separately to keep edits in sync. Cancel and retry on the same connection to pick up unfinished work.
+
+**Move** keeps the selected items together while you browse the same service. Open the destination folder, choose **Move here**, review the names and confirm. **Cancel** dismisses the pending move without changing any files.
+
+**Trash**, **Recycle** or **Delete** asks for confirmation and includes folder contents. The Delete key opens the same prompt. Google Drive supports **Restore** from Trash. OneDrive uses its recycle bin. Dropbox recovery depends on account retention. Nextcloud removal stays disabled because recovery is uncertain.
+
+Right-click a selected item to act on the group. An action is disabled if the service or any selected item disallows it. A move, removal or restore stops at the first error or cancellation. Check **Activity** for the number confirmed and review the refreshed folder before trying again. A request interrupted in transit may still have succeeded.
+
 ## Google sign-in without GNOME
 
 On Cinnamon, KDE Plasma or Xfce, you can add Google with a standalone GNOME Online Accounts frontend such as `gnome-online-accounts-gtk`. This uses the same account service as GNOME Settings. Your GNOME account needs Drive permission. Some distributions omit it from the Google consent screen. You can leave **Files** switched off to avoid a separate Drive device.
@@ -149,16 +171,16 @@ Choose **Open Gclsync** in the tray menu to bring a window forward. The menu can
 
 **Open in file manager** uses the desktop’s default folder handler, such as Dolphin, GNOME Files, Nemo or Thunar. It opens a local, read-only page of temporary references. Double-click a folder link to request its children. A file link offers the available viewing, download and offline actions. References contain random identifiers and expire on disconnect. Copying one copies only the link. Use **Save a copy** for a standalone file.
 
-Use **New** and the item menu to upload, create folders, rename, copy or move. For moves, select **Move to**, open the destination and choose **New → Move here**. Google supports shared drives, sharing, native editor documents, stars and trash. Other providers display only supported controls. Dropbox deletion is explicitly confirmed and is subject to Dropbox retention.
+Use **New** and the item menu to upload, create folders, rename, copy or move. For moves, select **Move to**, open the destination and choose **Move here**. Google supports shared drives, sharing, native editor documents, stars and trash. Other providers display only supported controls. Dropbox deletion is explicitly confirmed and is subject to Dropbox retention.
 
 ## Drag and drop
 
 **Upload from the desktop or file manager.** Connect, open a cloud folder in Gclsync and drag one or more local files into the list. Drop on a folder row to target that subfolder. The banner shows the destination. Review the account, folder and files, then choose **Upload**. Cancelling the prompt sends no files. A drop copies files and leaves the originals where they were.
 
-**Download on X11.** On Cinnamon X11, drag a downloadable file from Gclsync onto the desktop background or an open local folder in Nemo. Follow the transfer in Gclsync. The destination file appears when the transfer completes. The cloud copy stays in place. To choose another name, use **Save a copy…**.
+**Download on X11.** On Cinnamon X11, drag the icon or name of a single downloadable file from Gclsync onto the desktop background or an open local folder in Nemo. Follow the transfer in Gclsync. The destination file appears when the transfer completes. The cloud copy stays in place. To choose another name, use **Save a copy…**.
 
 - Upload up to 500 ordinary local files per drop. Folder trees, symbolic links, web addresses and temporary cloud links are excluded.
-- Drag out one cloud file at a time. Supported Google editor documents use their export format. Open a shortcut’s target before downloading it.
+- Use **Download** for multiple items. X11 direct save handles one cloud file per drag. Supported Google editor documents use their export format. Open a shortcut’s target before downloading it.
 - Direct save requires Python Xlib (`python3-xlib` on Debian) and an X11 file manager that supports X Direct Save. Use a visible local destination without symlinks. Gclsync refuses to overwrite existing files. Use **Save a copy…** on Wayland and other desktops without direct save.
 - A drag makes a separate copy. Use **Available offline** if you want Gclsync to track subsequent edits.
 - The temporary file manager view contains references. Start cloud downloads from Gclsync itself.

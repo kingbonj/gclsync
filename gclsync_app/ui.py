@@ -9,6 +9,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
 from . import themes, drops
 from .file_views import FileColumns
+from .selection import FileSelection
 from .client import FOLDER, SHORTCUT, bytes_text
 
 VIEWS = {
@@ -78,6 +79,16 @@ def button(text, callback=None, glyph=None, css=None, tip=None):
         b.set_tooltip_text(tip)
     b.get_accessible().set_name(text or tip or glyph or "Action")
     return b
+
+
+def file_check(name):
+    check = style(Gtk.CheckButton(), "file-check")
+    check.set_can_focus(False)
+    check.set_valign(Gtk.Align.CENTER)
+    check.set_size_request(20, -1)
+    check.set_tooltip_text(name)
+    check.get_accessible().set_name(name)
+    return check
 
 
 def menu(entries):
@@ -290,9 +301,37 @@ class Page(Gtk.Box):
 
     def _files(self):
         pane = box(True)
-        line = add(pane, box(gap=7), False, 16)
-        line.set_margin_start(16)
-        line.set_margin_end(16)
+        tools = add(pane, box(gap=7), False, 16)
+        tools.set_margin_start(16)
+        tools.set_margin_end(16)
+        self.grid_select_all = add(tools, file_check("Select all items (Ctrl+A)"))
+        # Reserve the same toolbar height throughout a drag. Keep the view
+        # switch accessible while the contextual actions are showing.
+        self.action_stack = add(tools, Gtk.Stack(), True)
+        line = box(gap=7)
+        self.action_stack.add_named(line, "normal")
+        self.selection_bar = box(gap=7, css="selection-actions")
+        self.action_stack.add_named(self.selection_bar, "selection")
+        self.clear_button = add(self.selection_bar, button(
+            "", self.clear_selection, "window-close-symbolic", "flat", "Clear selection (Esc)"
+        ))
+        self.selection_count = add(self.selection_bar, label("", "strong", True), True)
+        self.selection_buttons = [
+            add(self.selection_bar, button(text, lambda i=i: self._perform_selection(i), glyph))
+            for i, (text, glyph) in enumerate((
+                ("Download", "folder-download-symbolic"),
+                ("Move", "go-jump-symbolic"),
+                ("Trash", "user-trash-symbolic"),
+            ))
+        ]
+        self.move_bar = add(pane, box(gap=8, css="move-bar"))
+        self.move_count = add(self.move_bar, label("", "strong", True), True)
+        self.cancel_move_button = add(
+            self.move_bar, button("Cancel", lambda: self.a.clear_move(), None, "flat")
+        )
+        self.move_here_button = add(
+            self.move_bar, button("Move here", lambda: self.a.paste(), None, "primary")
+        )
         self.back = add(line, button("", self.a.back, "go-previous-symbolic", "flat", "Back to parent"))
         self.title_text = add(line, label("", "heading", True), True)
         self.search = add(
@@ -303,7 +342,7 @@ class Page(Gtk.Box):
         )
         self.layout = "list"
         self.on_layout_change = lambda layout: None
-        self.view_switch = add(line, box(css="view-switch"))
+        self.view_switch = add(tools, box(css="view-switch"))
         self.list_button = self._layout_button("list", "List view", "view-list-symbolic")
         self.grid_button = self._layout_button("grid", "Grid view", "view-grid-symbolic", self.list_button)
         self.nemo = add(line, button("Open in file manager", self.a.open_nemo, "folder-open-symbolic"))
@@ -336,10 +375,12 @@ class Page(Gtk.Box):
         table.add(table_body)
         self.columns = FileColumns()
         self.headers = add(table_body, self.columns.bar)
+        self.select_all = add(self.headers, file_check("Select all items (Ctrl+A)"))
+        self.select_all.set_margin_end(FileColumns.GAP)
+        self.headers.reorder_child(self.select_all, 0)
         self.scroll = scroll = add(table_body, Gtk.ScrolledWindow(), True)
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.rows = style(Gtk.ListBox(), "filelist")
-        self.rows.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.rows.set_activate_on_single_click(False)
         self.rows.connect("row-activated", self._activate)
         self.rows.connect("popup-menu", self._keyboard_menu)
@@ -351,7 +392,6 @@ class Page(Gtk.Box):
         self.grid_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.listpane.add_named(self.grid_scroll, "grid")
         self.grid = style(Gtk.FlowBox(), "filegrid")
-        self.grid.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.grid.set_activate_on_single_click(False)
         self.grid.set_homogeneous(True)
         self.grid.set_min_children_per_line(1)
@@ -362,6 +402,11 @@ class Page(Gtk.Box):
         self.grid.connect("child-activated", self._activate)
         self.grid.connect("popup-menu", self._keyboard_menu)
         self.grid_scroll.add(self.grid)
+        # GTK's own cursor and selection gestures need the viewport's
+        # adjustments even when a pointer drag starts in the gap between tiles.
+        self.grid.set_hadjustment(self.grid_scroll.get_hadjustment())
+        self.grid.set_vadjustment(self.grid_scroll.get_vadjustment())
+        self.selection = FileSelection(self, overlay)
         empty = box(True, 10)
         empty.set_valign(Gtk.Align.CENTER)
         empty.set_halign(Gtk.Align.CENTER)
@@ -450,29 +495,73 @@ class Page(Gtk.Box):
         if getattr(row, "item", None):
             self.a.open_item(row.item)
 
-    def _select(self, child):
-        if isinstance(child, Gtk.FlowBoxChild):
-            self.grid.select_child(child)
-        else:
-            self.rows.select_row(child)
+    def selected_items(self):
+        return self.selection.items()
+
+    def clear_selection(self):
+        self.selection.clear()
+
+    def _selection_changed(self):
+        items = self.selected_items()
+        self.action_stack.set_visible_child_name("selection" if items else "normal")
+        self.selection_count.set_text(f"{len(items):,} selected")
+        if not items:
+            return
+        for b, (name, action) in zip(self.selection_buttons, self.a.selection_actions(items)):
+            b.set_sensitive(action is not None and not self.a.busy)
+            b.set_tooltip_text(name)
+            b.get_accessible().set_name(name)
+        destructive = self.selection_buttons[-1]
+        name = destructive.get_tooltip_text()
+        text, glyph = (
+            ("Restore", "edit-undo-symbolic") if name.startswith("Restore") else
+            ("Delete", "edit-delete-symbolic") if name.startswith("Delete") else
+            ("Recycle", "user-trash-symbolic") if "recycle" in name.lower() else
+            ("Trash", "user-trash-symbolic")
+        )
+        image, title = destructive.get_child().get_children()
+        image.set_from_icon_name(glyph, Gtk.IconSize.BUTTON)
+        title.set_text(text)
+
+    def _perform_selection(self, index):
+        items = self.selected_items()
+        if items and not self.a.busy:
+            action = self.a.selection_actions(items)[index][1]
+            if action is not None:
+                action()
+
+    def _move_state(self):
+        a = self.a
+        show = bool(a.pending_move and a.connected and a.view not in ("home", "offline", "activity"))
+        self.move_bar.set_visible(show)
+        if show:
+            n = len(a.pending_move)
+            self.move_count.set_text(f"Choose a destination for {n:,} item{'s' if n != 1 else ''}")
+            self.move_here_button.set_sensitive(not a.busy and a.view == "folder")
+            self.cancel_move_button.set_sensitive(not a.busy)
 
     def _selected(self):
-        if self.listpane.get_visible_child_name() == "grid":
-            children = self.grid.get_selected_children()
-            return children[0] if children else None
-        return self.rows.get_selected_row()
+        return next((row for key, row in self.selection.rows.items() if key in self.selection.ids), None)
+
+    def _item_menu(self, row, anchor, event=None):
+        if row.item["id"] not in self.selection.ids:
+            self.selection.click(row)
+        if len(self.selection.ids) > 1:
+            actions = self.a.selection_actions(self.selected_items())
+        else:
+            actions = self.a.file_actions(row.item)
+        self.show_menu(anchor, actions, event)
 
     def _context(self, row, event):
         if event.button == 3:
-            self._select(row)
-            self.show_menu(row, self.a.file_actions(row.item), event)
+            self._item_menu(row, row, event)
             return True
         return False
 
     def _keyboard_menu(self, *_):
         row = self._selected()
-        if row and getattr(row, "item", None):
-            self.show_menu(row, self.a.file_actions(row.item))
+        if row:
+            self._item_menu(row, row)
             return True
         return False
 
@@ -480,6 +569,7 @@ class Page(Gtk.Box):
         grid = self.layout == "grid"
         row = Gtk.FlowBoxChild() if grid else Gtk.ListBoxRow()
         row.item = f
+        row.check = file_check("Select " + f["name"])
         row.connect("button-press-event", self._context)
         # Both layouts need a real GTK input window for X11 direct save.
         source = Gtk.EventBox()
@@ -491,13 +581,16 @@ class Page(Gtk.Box):
         title_text.set_single_line_mode(True)
         title_text.set_tooltip_text(f.get("path") or f["name"])
         more = button("", None, "view-more-symbolic", "flat", "Actions for " + f["name"])
-        more.connect("clicked", lambda w: self.show_menu(w, self.a.file_actions(f)))
+        more.connect("clicked", lambda w: self._item_menu(row, w))
         if grid:
             line.set_size_request(136, -1)
             top = add(line, Gtk.Overlay())
-            glyph = file_icon(f, 35)
-            glyph.set_halign(Gtk.Align.CENTER)
-            top.add(glyph)
+            drag_icon = file_icon(f, 35)
+            drag_icon.set_halign(Gtk.Align.CENTER)
+            top.add(drag_icon)
+            row.check.set_halign(Gtk.Align.START)
+            row.check.set_valign(Gtk.Align.START)
+            top.add_overlay(row.check)
             # Keep arrow keys on the tile grid. The Menu key and Shift+F10
             # open the same actions without a second stop inside each tile.
             more.set_can_focus(False)
@@ -507,7 +600,7 @@ class Page(Gtk.Box):
             if f.get("starred"):
                 star = style(icon("starred-symbolic", 15), "accent")
                 star.set_halign(Gtk.Align.START)
-                star.set_valign(Gtk.Align.START)
+                star.set_valign(Gtk.Align.END)
                 top.add_overlay(star)
             # Two centred lines keep ordinary filenames and their extensions
             # readable. Long names are still available in the tooltip.
@@ -530,8 +623,9 @@ class Page(Gtk.Box):
             line.set_margin_end(14)
             line.set_margin_top(8)
             line.set_margin_bottom(8)
+            add(line, row.check)
             title = add(line, box(gap=10), True)
-            add(title, file_icon(f))
+            drag_icon = add(title, file_icon(f))
             add(title, title_text, True)
             if f.get("starred"):
                 add(title, icon("starred-symbolic", 15))
@@ -562,9 +656,11 @@ class Page(Gtk.Box):
             more.set_size_request(32, -1)
             add(line, more)
             self.columns.bind_row(row.cells, more)
+        self.selection.bind(row, source, drag_icon, title_text)
         return row
 
-    def _clear_files(self):
+    def _clear_files(self, keep=False):
+        self.selection.begin(keep)
         for container in (self.rows, self.grid):
             for child in container.get_children():
                 child.destroy()
@@ -573,6 +669,7 @@ class Page(Gtk.Box):
         when, kind, text = event
         row = Gtk.ListBoxRow()
         row.item = None
+        row.set_selectable(False)
         line = box(gap=12)
         line.set_border_width(14)
         row.add(line)
@@ -604,6 +701,7 @@ class Page(Gtk.Box):
         self.limit += 120
         # Retain existing widgets, drag sources and the user's scroll position.
         self._append_rows(self._data(), start=start)
+        self.selection.finish()
 
     def _append_rows(self, data, start=0, previous=None):
         log = self.a.view == "activity"
@@ -613,17 +711,19 @@ class Page(Gtk.Box):
         for item in islice(data, start, self.limit):
             child = self._activity_row(item) if log else self._file_row(item)
             container.add(child)
-            if (previous is not None and item is previous) or (start and restore is None):
+            if previous is not None and item is previous:
                 restore = child
         if len(data) > self.limit:
             extra = Gtk.FlowBoxChild() if grid else Gtk.ListBoxRow()
             extra.item = None
+            extra.set_can_focus(False)
+            if not grid:
+                extra.set_selectable(False)
             extra.add(button("Show more", self._more))
             container.add(extra)
         container.show_all()
         self.listpane.set_visible_child_name("grid" if grid else "list")
         if restore:
-            self._select(restore)
             restore.grab_focus()
             self._reveal(restore, self.grid_scroll if grid else self.scroll)
 
@@ -684,6 +784,8 @@ class Page(Gtk.Box):
             self.start.get_child().get_children()[-1].set_text(text)
             self.start.get_accessible().set_name(text)
             self._clear_files()
+            self.selection.finish()
+            self._move_state()
             self._popup = None
             self.title_text.set_text("")
             self.pages.set_visible_child_name("home")
@@ -705,6 +807,7 @@ class Page(Gtk.Box):
         )
         grid = not log and self.layout == "grid"
         self.view_switch.set_visible(not log)
+        self.grid_select_all.set_visible(grid)
         self.headers.set_visible(not log and not grid)
         self.columns.set_offline(off)
         if not keep:
@@ -712,7 +815,7 @@ class Page(Gtk.Box):
             for scroller in (self.scroll, self.grid_scroll):
                 scroller.get_vadjustment().set_value(0)
         previous = getattr(self._selected(), "item", None) if keep else None
-        self._clear_files()
+        self._clear_files(keep)
         data = self._data()
         if data:
             self._append_rows(data, previous=previous)
@@ -737,11 +840,20 @@ class Page(Gtk.Box):
             self.empty_title.set_text(title)
             self.empty_info.set_text(detail)
             self.listpane.set_visible_child_name("empty")
+        self.selection.finish()
+        self._move_state()
 
     def set_state(self):
         a = self.a
         self._changing = True
         self.power.set_active(a.connected or a.connecting)
+        self._move_state()
+        state = bool(a.busy), bool(a.pending_move), a.connected
+        if getattr(self, "_selection_state", None) != state:
+            self._selection_state = state
+            for check in (self.select_all, self.grid_select_all):
+                check.set_sensitive(not a.busy and bool(self.selection.rows))
+            self._selection_changed()
         self._changing = False
         self.power.set_sensitive(not a.stopping and (a.connected or a.connecting or not a.busy))
         self.start.set_sensitive(not a.busy)

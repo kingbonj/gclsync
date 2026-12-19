@@ -344,6 +344,8 @@ class Dropbox(_Provider):
             "capabilities": {
                 "canModifyContent": writable,
                 "canEdit": writable,
+                "canMoveItemWithinDrive": writable,
+                "canTrash": writable,
                 "canDownload": not folder and raw.get("is_downloadable", True),
             },
         }

@@ -277,7 +277,9 @@ def enable_download(window, row, f):
                 transfer = None
 
     row.drag_source_set(
-        Gdk.ModifierType.BUTTON1_MASK,
+        # Only dragging a file icon or name should export a file. The file
+        # selection controller starts the drag after the pointer threshold.
+        Gdk.ModifierType(0),
         [Gtk.TargetEntry.new(XDS, Gtk.TargetFlags.OTHER_APP, 1)],
         Gdk.DragAction.COPY,
     )
