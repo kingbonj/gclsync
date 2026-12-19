@@ -6,4 +6,4 @@ Gclsync is distributed in the hope that it will be useful, but WITHOUT ANY WARRA
 
 The SPDX identifier is `GPL-3.0-or-later`. The distribution includes the complete program source, desktop installer, tests, styles, editable SVG sources and icon generator. The installed copy includes the full GPL text in `gclsync_app/COPYING`.
 
-The licence covers this project's original work. The separately installed Linux libraries and desktop components retain their own licences. Google, Dropbox and Nextcloud are separate services with their own terms. The licence grants no trademark rights and does not imply endorsement by any provider.
+The licence covers this project's original work. The separately installed Linux libraries and desktop components retain their own licences. Google Drive, Microsoft OneDrive, Dropbox and Nextcloud are separate services with their own terms. The licence grants no trademark rights and does not imply endorsement by any provider.

@@ -2,17 +2,23 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Testing](testing.md)
 
-These screenshots use simulated accounts and files. Select an image to see it at full size. The main window, settings, file operations and transfer examples were captured in Gclsync 0.5.2 on Debian Cinnamon. The desktop comparison shows 0.4.0, the animation and hover examples show 0.3.3, and the drag-and-drop and icon charts show 0.3.2.
+All screenshots use simulated accounts and files. Select any image to see it at full size. The first two views and the upload conflict dialog show **Gclsync 0.7.2**. Earlier captures illustrate the selection controls, other desktops, themes and transfer states.
 
-[List and grid](#list-and-grid) · [Tabs and windows](#tabs-and-windows) · [Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
+[List and grid](#list-and-grid) · [Upload conflicts](#upload-conflicts) · [Queued uploads](#drag-and-drop) · [Tabs and windows](#tabs-and-windows) · [Google sign-in](#google-sign-in-on-any-desktop) · [Offline files](#offline-files-and-conflicts) · [Linux desktops](#linux-desktops) · [Themes](#services-and-appearance) · [Transfers](#progress-and-recovery)
 
 ## List and grid
 
-Gclsync 0.7.0 on Cinnamon with Gruvbox Dark. The same eight demo items appear in both layouts. [Resize a column or change the view](guide.md#file-views-and-column-widths) without downloading any files.
+Gclsync 0.7.2 on Cinnamon with Gruvbox Dark at 2× scale. All four services are open. In **My Drive**, seven items are online only and **Release notes.txt** is available offline.
 
-[![List view with draggable column dividers](screenshots/list-view.png)](screenshots/list-view.png)
+[![List view of Google Drive, with OneDrive, Dropbox and Nextcloud also connected](screenshots/overview-list.png)](screenshots/overview-list.png)
 
-[![Grid view showing file types, stars and availability](screenshots/grid-view.png)](screenshots/grid-view.png)
+In Grid, a folder and three files are selected. The toolbar offers **Download**, **Move** and **Trash** for this selection. [Learn how to switch views or resize columns](guide.md#file-views-and-column-widths).
+
+[![Four selected items in Grid view with a selection toolbar and four service tabs](screenshots/overview-grid.png)](screenshots/overview-grid.png)
+
+### Selecting and moving items
+
+The following examples show the controls introduced in 0.7.0. [List view](screenshots/list-view.png) and [Grid view](screenshots/grid-view.png) use the same selection.
 
 Drag across rows to select them, then tick a folder to add it. The toolbar shows the total and the available actions. [How selection works](guide.md#select-multiple-files-and-folders).
 
@@ -30,7 +36,7 @@ Choose **Move**, browse to the destination and select **Move here** to review th
 
 ## Tabs and windows
 
-Gclsync 0.6.1 lets you use [OneDrive on its own](../ONEDRIVE-SETUP.md) or add another service with **+**. These examples use simulated accounts on Cinnamon.
+Use [OneDrive on its own](../ONEDRIVE-SETUP.md) or add another service with **+**. These examples show the 0.6.1 tab controls on Cinnamon.
 
 [![OneDrive browsing online files](screenshots/onedrive.png)](screenshots/onedrive.png)
 
@@ -109,13 +115,13 @@ Use the panel menu to disconnect, open your default file manager, sync offline c
 
 ## Upload conflicts
 
-Gclsync 0.7.2 on Cinnamon with a simulated Google Drive account. Check the destination and the proposed numbered filename. **Keep both** is the default. [Review the choices for files and folders](guide.md#when-names-match).
+In this 0.7.2 example, **Release notes.txt** already exists online. **Keep both** is the default and proposes **Release notes (1).txt**. **Replace** updates the reviewed online file. Downloads automatically take the next available number. [Review the choices for files and folders](guide.md#when-names-match).
 
 [![A manual upload paused for a decision about Release notes.txt](screenshots/upload-conflict.png)](screenshots/upload-conflict.png)
 
 ## Drag and drop
 
-Gclsync 0.7.1 checks a mixed selection locally before upload. In this Cinnamon example a folder and a file will go into **Camera uploads**. The review shows the total size, subfolder count and skipped entries.
+This 0.7.1 capture shows the local review before upload. In this Cinnamon example a folder and a file will go into **Camera uploads**. The review shows the total size, subfolder count and skipped entries.
 
 [![Folder upload review on a simulated Google Drive account](screenshots/folder-upload.png)](screenshots/folder-upload.png)
 

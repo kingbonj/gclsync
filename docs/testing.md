@@ -2,11 +2,24 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+[Run the tests](#run-the-tests) · [Build the Debian package](#build-the-debian-package) · [Check a live account](#check-a-live-account-safely)
+
+## Release checks for 0.7.2
+
+| Check | Result |
+| --- | --- |
+| Automated tests | All 413 distinct tests passed across unprivileged Linux and graphical Debian sessions. Each environment covered the other’s skips. |
+| Debian 13 | A direct upgrade from 0.5.2 to 0.7.2 preserved preferences and a pending offline edit. Launch, desktop integration, diagnostic redaction and removal passed. |
+| Per-user upgrade | Updating 0.7.1 to 0.7.2 preserved the test profile, layout and offline edit. On a Debian Cinnamon laptop, all 190 installed application files matched the tested source. |
+| Manual transfers | Real Nemo drag gestures and GTK file pickers exercised both directions with simulated cloud data. The laptop checks used temporary files and a simulated account. |
+
+No live cloud writes were used for these release checks. A passed test cannot rule out a simultaneous change by another client during the provider’s final write. [Review the transfer limits](guide.md#failed-and-interrupted-transfers).
+
 ## Manual transfer conflicts in 0.7.2
 
-The Linux and graphical Debian runs passed 413 distinct tests between them. Provider tests simulate responses from Google Drive, OneDrive, Dropbox and Nextcloud. The desktop checks use an isolated Cinnamon session, real Nemo windows and a test account with synthetic files.
+Provider tests simulate responses from Google Drive, OneDrive, Dropbox and Nextcloud. Use an isolated desktop and a test account with synthetic files to repeat these checks.
 
-1. Upload an existing file using the file picker and a drag in both List and Grid. Confirm **Keep both** shows the first available numbered name, **Replace** updates the same ID and revision, and **Skip** continues with the next file. Verify that **Cancel upload** leaves waiting jobs intact and a retry asks again.
+1. Upload an existing file using the file picker and a drag in both List and Grid. Confirm **Keep both** shows the first available numbered name, **Replace** checks the approved revision and writes to the same file ID, and **Skip** continues with the next file. Verify that **Cancel upload** leaves waiting jobs intact and a retry asks again.
 2. Try a folder, a Google document, a read-only item and multiple cloud files with the same name. Verify that none offers **Replace**. Skip a folder and check that its descendants are skipped. Keep a folder and check its contents in the new numbered tree.
 3. Change the online revision while deciding. Verify the stale approval sends no replacement and the retry asks again. Repeat with a local edit. Start another upload, queue a matching name and confirm that the second upload sees the first.
 4. Leave an upload review open as an earlier job reaches a conflict. The dialog must wait for the review. Cancel a task or disconnect with the conflict open and check that the worker exits without sending data.
@@ -156,8 +169,8 @@ Run the builder as your ordinary user with Python 3 and `dpkg-deb` installed. Th
 
 ```sh
 /usr/bin/python3 -IB packaging/build_deb.py
-(cd dist && sha256sum -c gclsync_0.5.2_all.deb.sha256)
-dpkg-deb --info dist/gclsync_0.5.2_all.deb
+(cd dist && sha256sum -c gclsync_0.7.2_all.deb.sha256)
+dpkg-deb --info dist/gclsync_0.7.2_all.deb
 ```
 
 For another version, substitute its filename. Use the same `SOURCE_DATE_EPOCH` and packaging tools for reproducible comparisons. The updater expects a published, stable GitHub release tagged `vX.Y.Z`, a single matching `gclsync_X.Y.Z_all.deb` asset and GitHub’s SHA-256 metadata. Keep the checksum sidecar with the package for manual verification.
@@ -172,6 +185,9 @@ For another version, substitute its filename. Use the same `SOURCE_DATE_EPOCH` a
 | [Browser sign-in](../gclsync_app/google_login.py), [callback](../gclsync_app/loopback.py), [Online Accounts](../gclsync_app/goa.py), [Drive](../gclsync_app/drive.py) and [other providers](../gclsync_app/providers.py) | Authentication and cloud operations |
 | [Network](../gclsync_app/network.py) and [partial downloads](../gclsync_app/partial.py) | Cancellation, timeouts and safe continuation |
 | [Drag and drop](../gclsync_app/drops.py) | Local file lists, drop targets and X11 direct-save gestures |
+| [OneDrive](../gclsync_app/onedrive.py) and [Microsoft sign-in](../gclsync_app/microsoft_login.py) | Browser authorization and Microsoft Graph transfers |
+| [Upload queue](../gclsync_app/upload_queue.py) and [folder uploads](../gclsync_app/batch_upload.py) | Local review, queued destinations and retry checkpoints |
+| [Conflict handling](../gclsync_app/upload_conflicts.py), [numbered names](../gclsync_app/conflict_names.py) and [downloads](../gclsync_app/batch_download.py) | Replacement checks and local copies that preserve existing files |
 | [Update checks](../gclsync_app/updates.py) and [Debian builder](../packaging/build_deb.py) | Stable releases, verified downloads and package layout |
 | [Panel](../gclsync_app/panel.py) and [diagnostics](../gclsync_app/diagnostics.py) | Host selection, tray lifecycle, error hooks and local logs |
 | [File manager links](../gclsync_app/nemo.py) | Temporary local pages, opaque references and cleanup |

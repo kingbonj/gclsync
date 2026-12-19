@@ -1,4 +1,4 @@
-# Gclsync user guide
+# Gclsync 0.7.2 user guide
 
 [Overview](../README.md) · [Screenshots](screenshots.md) · [Testing](testing.md)
 
@@ -14,7 +14,9 @@ For other distributions, follow [the per-user source instructions](#per-user-ins
 
 ### Debian package
 
-Use the 0.7.2 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
+Download the [0.7.2 Debian package](https://github.com/kingbonj/gclsync/releases/download/v0.7.2/gclsync_0.7.2_all.deb) and [SHA-256 file](https://github.com/kingbonj/gclsync/releases/download/v0.7.2/gclsync_0.7.2_all.deb.sha256) to the same folder. You can also [build both from source](testing.md#build-the-debian-package).
+
+Before upgrading, finish any pending uploads and retries. Choose **Quit Gclsync** from the panel menu. Closing a window can leave the tray running. In the folder containing both downloads, verify the checksum and install the package.
 
 ```sh
 sha256sum -c gclsync_0.7.2_all.deb.sha256 && sudo apt install ./gclsync_0.7.2_all.deb
@@ -55,7 +57,9 @@ GNOME Online Accounts is optional. Google Drive can use [browser sign-in](#googl
 
 ## Installation paths and removal
 
-The installer puts the program in `~/.local/lib/volmar-gclsync`, the launcher in `~/.local/bin` and desktop entries under the user's XDG directories. It registers two link formats, a menu entry and the disconnected tray autostart entry. It will refuse to overwrite unfamiliar or locally modified files. Upgrade by rerunning the installer. To uninstall, quit and run `sh uninstall.sh`. Settings, offline files and recovered work are preserved.
+**Debian package.** The launcher is `/usr/bin/gclsync`. The application lives under `/usr/share/gclsync`, and both setup guides are in `/usr/share/doc/gclsync`. Use `sudo apt remove gclsync` to remove the package.
+
+**Per-user installation.** The installer puts the program in `~/.local/lib/volmar-gclsync`, the launcher in `~/.local/bin` and desktop entries under the user's XDG directories. It registers two link formats, a menu entry and the disconnected tray autostart entry. It will refuse to overwrite unfamiliar or locally modified files. Upgrade by rerunning the installer. To uninstall, quit and run `sh uninstall.sh`. Settings, offline files and recovered work are preserved.
 
 ## Check for updates
 
@@ -105,6 +109,8 @@ If your desktop intercepts the drag, open **Services → Move tab to new window*
 On Cinnamon and other panels with direct activation, left-click the Gclsync cloud to minimise all open Gclsync windows. Click again to maximise them together. Right-click opens the menu. **Open Gclsync** brings one window forward without switching tabs. Transfers keep running, and a pending confirmation stays in front. If your panel reserves left-click for a menu, choose **Minimise or maximise all windows** there.
 
 ## File views and column widths
+
+[Compare List and Grid with four services open](screenshots.md#list-and-grid).
 
 Use the **List view** and **Grid view** buttons beside Refresh. Grid view uses local file-type icons and the same online metadata as List view. Switching views preserves the selection and makes no download requests. Double-click a file or folder to open it. Right-click, press the menu key or use the three-dot button for actions.
 
@@ -196,6 +202,8 @@ Gclsync scans folders locally before asking you to confirm. Review the account, 
 
 ## When names match
 
+[See an upload conflict in Gclsync](screenshots.md#upload-conflicts).
+
 For manual uploads, including **New**, drag and drop and queued transfers, Gclsync checks the destination folder when the job runs. A matching name opens a prompt for that item. Check the service, folder, local file and proposed copy name before deciding.
 
 | Choice | Result |
@@ -205,7 +213,7 @@ For manual uploads, including **New**, drag and drop and queued transfers, Gclsy
 | **Skip** | Leave the online item alone and continue with the batch. Skipping a folder skips its entire subtree. |
 | **Cancel upload** | Stop this batch. Completed items stay online and the next approved job can proceed. **Retry** checks names again. |
 
-**Replace** is unavailable for folders, shortcuts, Google editor documents, ambiguous matches and items without a usable version or write permission. Gclsync never merges folders during a manual upload. If the target changes while you decide, review the destination before retrying. Another client can still race the final request, particularly on services such as Google Drive that permit duplicate names.
+**Replace** is unavailable for folders, shortcuts, Google editor documents, ambiguous matches and items without a usable version or write permission. Gclsync never merges folders during a manual upload. If you choose **Keep both** for a folder named `Photos`, the new tree starts at `Photos (1)` if that name is free. If the target changes while you decide, review the destination before retrying. Another client can still race the final request, particularly on services such as Google Drive that permit duplicate names.
 
 **Downloads keep both copies automatically.** If `Report.pdf` exists, the next downloads become `Report (1).pdf`, `Report (2).pdf` and so on. This applies to **Save a copy**, drag-out downloads, multiple selections and folders. The app takes the first available name when it saves the completed file, even if another download just claimed the original name. Offline sync uses its own version checks and recovery workflow.
 
