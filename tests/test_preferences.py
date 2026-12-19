@@ -143,7 +143,7 @@ class PrefTests(unittest.TestCase):
         for p in files:
             p.write_text("example")
         send = Mock(side_effect=[{}, UserError("failed"), {}])
-        self.client.api = SimpleNamespace(upload=send, close=lambda: None)
+        self.client.api = SimpleNamespace(upload=send, list_files=Mock(return_value=[]), close=lambda: None)
         from gclsync_app.batch_upload import BatchUpload
 
         batch = BatchUpload(files, "root").scan(self.client)
@@ -152,3 +152,4 @@ class PrefTests(unittest.TestCase):
         self.assertEqual(batch.uploaded, 1)
         batch.run(self.client)
         self.assertEqual([call.kwargs["name"] for call in send.call_args_list], ["one", "two", "two"])
+        self.assertEqual(self.client.api.list_files.call_count, 2)

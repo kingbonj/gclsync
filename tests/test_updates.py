@@ -203,9 +203,9 @@ class UpdateTests(unittest.TestCase):
 
     def test_never_overwrite_an_existing_or_racing_destination(self):
         self.dest.symlink_to(self.folder / "missing")
-        with self.assertRaises(updates.UpdateError):
-            self.download()
-        self.request.assert_not_called()
+        first = self.download(response(body=_PACKAGE))
+        self.assertEqual(first.name, "chosen name (1).deb")
+        self.assertEqual(first.read_bytes(), _PACKAGE)
         self.assertTrue(self.dest.is_symlink())
         self.dest.unlink()
 
@@ -213,10 +213,11 @@ class UpdateTests(unittest.TestCase):
             if done == total:
                 self.dest.write_text("someone else's file")
 
-        with self.assertRaises(updates.UpdateError):
-            self.download(response(body=_PACKAGE), progress=race)
+        second = self.download(response(body=_PACKAGE), progress=race)
+        self.assertEqual(second.name, "chosen name (2).deb")
+        self.assertEqual(second.read_bytes(), _PACKAGE)
         self.assertEqual(self.dest.read_text(), "someone else's file")
-        self.assertEqual(list(self.folder.iterdir()), [self.dest])
+        self.assertCountEqual(self.folder.iterdir(), [self.dest, first, second])
 
     def test_timeout_and_network_failure_do_not_disclose_signed_urls(self):
         for problem, expected in (

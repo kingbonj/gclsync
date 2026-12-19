@@ -93,15 +93,21 @@ class DropTests(unittest.TestCase):
         self.assertTrue(name.endswith(".pdf"))
         self.assertNotIn("\u202e", drops.suggested_name({"name": "a\u202e.pdf"}))
 
-    def test_existing_destination_is_never_replaced(self):
+    def test_direct_save_numbers_duplicates_and_preserves_the_original(self):
+        from gclsync_app.batch_download import SingleDownload
+
         client = Client(Mock(), Event(), self.base)
         client.api = Mock()
-        dst = self.base / "report"
+        client.api.download.side_effect = lambda item, path: path.write_text("download")
+        dst = self.base / "report.txt"
         dst.write_text("existing")
-        with self.assertRaises(UserError):
-            client.save_copy({"id": "abc"}, drops.destination(dst.as_uri(), dst.name))
+        job = SingleDownload({"id": "abc"}, drops.destination(dst.as_uri(), dst.name))
+        saved = job.run(client)
+        self.assertEqual(saved.name, "report (1).txt")
+        self.assertEqual(saved.read_text(), "download")
         self.assertEqual(dst.read_text(), "existing")
-        client.api.download.assert_not_called()
+        self.assertEqual(job.run(client), saved)
+        client.api.download.assert_called_once()
 
     def test_drop_queue_is_scoped_to_the_current_upload_and_its_metadata_refresh(self):
         app = Mock(connected=True, busy=True, stopping=False, exiting=False, _modal=0, view="folder")

@@ -278,6 +278,7 @@ def _dbarg(data):
 
 
 class Dropbox(_Provider):
+    case_insensitive_names = True
     features = _COMMON | {"trash_item", "web"}
     _api = "https://api.dropboxapi.com/2/"
     _content = "https://content.dropboxapi.com/2/files/"
@@ -342,7 +343,7 @@ class Dropbox(_Provider):
             "name": name,
             "mimeType": FOLDER if folder else _mime(name),
             "capabilities": {
-                "canModifyContent": writable,
+                "canModifyContent": writable and raw.get("is_downloadable", True),
                 "canEdit": writable,
                 "canMoveItemWithinDrive": writable,
                 "canTrash": writable,
@@ -571,6 +572,22 @@ class Dropbox(_Provider):
                     raise Conflict("The file changed during upload.")
                 digest.update(data)
                 last = position + len(data) == size
+                if last and file_id is not None and source_stamp is not None:
+                    # A Dropbox file can move without changing its content revision.
+                    # A manual replacement is scoped to the approved location,
+                    # even after a long multipart upload or a resumed transfer.
+                    approved = self._paths.get(file_id)
+                    folder = self._folder(parent)
+                    current = self.get(file_id)
+                    if (
+                        not approved or self._paths[file_id] != approved
+                        or approved.rsplit("/", 1)[0].casefold() != folder.casefold()
+                        or current.get("etag") != etag
+                        or not current["capabilities"]["canModifyContent"]
+                    ):
+                        self._uploads.pop(dest, None)
+                        raise Conflict("The Dropbox file moved or changed. Review the destination.")
+                    unchanged()
                 if session is None and last:
                     raw = self._send("upload", commit, data)
                 elif session is None:
@@ -1106,10 +1123,22 @@ class Nextcloud(_Provider):
         else:
             expected = _etag(etag)
             _ncid(file_id)
-            current = self.get(file_id)
-            if current["etag"] != expected or current["mimeType"] == FOLDER:
+            if source_stamp is not None:
+                # Manual replacements may only write to the reviewed path.
+                # get() follows moved files by ID for offline synchronization.
+                target = self._paths.get(file_id)
+                if not target or target.rsplit("/", 1)[0] != self._folder(parent):
+                    raise Conflict("The Nextcloud file moved. Review the destination.")
+                current = self._stat(target)
+            else:
+                current = self.get(file_id)
+                target = self._paths[file_id]
+            if (
+                current["id"] != file_id or current["etag"] != expected
+                or current["mimeType"] == FOLDER
+                or not current["capabilities"]["canModifyContent"]
+            ):
                 raise Conflict("Nextcloud changed. Your local copy was preserved.")
-            target = self._paths[file_id]
             headers = {"If-Match": expected}
         with _source(path, source_stamp) as (src, size, unchanged):
             headers.update({"Content-Length": str(size), "Content-Type": _BINARY})

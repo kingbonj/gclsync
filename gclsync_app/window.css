@@ -58,6 +58,7 @@ window.gs-workspace.csd.tiled > decoration {margin:0; box-shadow:none;}
 .gs-window button.primary, .gs-settings button.suggested-action {background:@gs_primary; padding:9px 17px; font-weight:bold;}
 .gs-window button.primary label, .gs-window button.primary image, .gs-settings button.suggested-action label {color:@gs_onprimary;}
 .gs-window button.primary:focus {outline-color:@gs_onprimary;}
+.gs-settings button.destructive-action label {color:@gs_error_text; font-weight:bold;}
 .gs-window button.link {background:transparent; padding:3px 7px;}
 .gs-window button.link label {color:@gs_accent;}
 .gs-window button.link:hover {background:@gs_selected;}

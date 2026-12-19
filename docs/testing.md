@@ -2,6 +2,16 @@
 
 [Overview](../README.md) · [User guide](guide.md) · [Screenshots](screenshots.md)
 
+## Manual transfer conflicts in 0.7.2
+
+The Linux and graphical Debian runs passed 413 distinct tests between them. Provider tests simulate responses from Google Drive, OneDrive, Dropbox and Nextcloud. The desktop checks use an isolated Cinnamon session, real Nemo windows and a test account with synthetic files.
+
+1. Upload an existing file using the file picker and a drag in both List and Grid. Confirm **Keep both** shows the first available numbered name, **Replace** updates the same ID and revision, and **Skip** continues with the next file. Verify that **Cancel upload** leaves waiting jobs intact and a retry asks again.
+2. Try a folder, a Google document, a read-only item and multiple cloud files with the same name. Verify that none offers **Replace**. Skip a folder and check that its descendants are skipped. Keep a folder and check its contents in the new numbered tree.
+3. Change the online revision while deciding. Verify the stale approval sends no replacement and the retry asks again. Repeat with a local edit. Start another upload, queue a matching name and confirm that the second upload sees the first.
+4. Leave an upload review open as an earlier job reaches a conflict. The dialog must wait for the review. Cancel a task or disconnect with the conflict open and check that the worker exits without sending data.
+5. Download the same file twice to a folder containing the original, using both **Save a copy** and X11 direct save. Check the exact bytes in the original, `(1)` and `(2)` copies. Repeat with simultaneous downloads, an existing directory and a dangling symlink. No path may be overwritten.
+
 ## Folder uploads and queue in 0.7.1
 
 The Linux and graphical Debian runs passed 378 distinct tests between them. The four provider adapters were tested with simulated HTTP responses. The Cinnamon pointer tests used Nemo, an isolated desktop and a recording provider. The tests did not write to a live cloud account.

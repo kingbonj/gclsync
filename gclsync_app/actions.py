@@ -512,45 +512,101 @@ class Actions(SelectionActions):
     def upload_paths(self, paths, parent, *, review=True, destination=None):
         self.uploads.add(paths, parent, destination or self.title, review)
 
+    def _resolve_upload(self, conflict, destination):
+        from datetime import datetime
+        from .batch_change import item_name
+
+        def plain(value):
+            return item_name({"name": str(value)})
+
+        self.present_window()
+        account = (self.profile or {}).get("email")
+        service = self.options.label + (" · " + plain(account) if account else "")
+        where = plain(destination) + "/" + plain(conflict.relative_parent)
+        online_name = plain(conflict.existing_name)
+        title = f"“{online_name}” already exists"
+        lines = [service, "Destination · " + where, "", "From this computer · " + plain(conflict.path)]
+        if len(online_name) > 60:
+            title = "This name already exists"
+            lines.insert(2, "Online · " + online_name)
+        if conflict.matches > 1:
+            lines.append(f"{conflict.matches} online items have this name. Choose a separate copy or skip it.")
+        elif conflict.folder:
+            lines.append("Keep both creates a separate folder. Skip leaves out this folder and its contents.")
+        elif conflict.replaceable:
+            sizes = f"Local · {bytes_text(conflict.size)}     Online · {bytes_text(conflict.existing_size)}"
+            lines.append(sizes)
+            if conflict.modified:
+                try:
+                    modified = datetime.fromisoformat(conflict.modified.replace("Z", "+00:00"))
+                    lines.append("Last changed online · " + modified.astimezone().strftime("%d %b %Y, %H:%M"))
+                except (ValueError, AttributeError, OverflowError, OSError):
+                    pass
+            lines.append("Replace updates the contents of the existing online file.")
+        else:
+            lines.append("This online item cannot be safely replaced.")
+        lines.extend(("", f"Keep both uploads “{plain(conflict.duplicate)}”."))
+        dialog = Gtk.MessageDialog(
+            transient_for=self.host, modal=True, destroy_with_parent=True, text=title
+        )
+        self.uploads.dialog = dialog
+        try:
+            if max(map(len, lines)) > 90:
+                scroll = Gtk.ScrolledWindow()
+                scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+                scroll.set_size_request(420, 220)
+                review = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+                review.get_buffer().set_text("\n".join(lines))
+                scroll.add(review)
+                dialog.get_message_area().pack_start(scroll, True, True, 4)
+            else:
+                dialog.format_secondary_text("\n".join(lines))
+            dialog.add_button("Cancel upload", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Skip", Gtk.ResponseType.NO)
+            if conflict.replaceable:
+                button = dialog.add_button("Replace", Gtk.ResponseType.YES)
+                button.get_style_context().add_class("destructive-action")
+            keep = dialog.add_button("Keep both", Gtk.ResponseType.ACCEPT)
+            keep.get_style_context().add_class("suggested-action")
+            dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+            themes.style_dialog(self, dialog)
+            dialog.show_all()
+            return {
+                Gtk.ResponseType.ACCEPT: "keep", Gtk.ResponseType.NO: "skip",
+                Gtk.ResponseType.YES: "replace",
+            }.get(self._run_modal(dialog), "cancel")
+        finally:
+            self.uploads.dialog = None
+            dialog.destroy()
+
     def save(self, f):
-        from .drive import export_name
+        from .drops import suggested_name
 
         chooser = Gtk.FileChooserNative.new(
             "Save a copy", self.host, Gtk.FileChooserAction.SAVE, "Save", "Cancel"
         )
         chooser.set_local_only(True)
-        chooser.set_do_overwrite_confirmation(True)
-        name = export_name(f).replace("/", "_").strip(". ") or "Download"
-        chooser.set_current_name(name)
+        chooser.set_do_overwrite_confirmation(False)
+        chooser.set_current_name(suggested_name(f))
         try:
             if self._run_modal(chooser) != Gtk.ResponseType.ACCEPT:
                 return
-            dest = Path(chooser.get_filename())
-            try:
-                before = dest.lstat()
-            except FileNotFoundError:
-                before = None
-            except OSError:
-                self.message("Cannot inspect that destination. Choose a different filename.")
-                return
+            dest = chooser.get_filename()
         finally:
             chooser.destroy()
-        if self.connected:
-            self.download_copy(f, dest, replace=before or False)
+        if dest and self.connected:
+            self.download_copy(f, Path(dest))
 
-    def download_copy(self, f, dest, *, replace=False, dropped=False):
-        def work():
-            if dropped and any(p.is_symlink() for p in dest.parents):
-                from .client import UserError
+    def download_copy(self, f, dest):
+        from .batch_download import SingleDownload
 
-                raise UserError("Choose a local folder without symbolic links.")
-            return self.client.save_copy(f, dest, replace=replace)
+        copy = SingleDownload(f, dest)
 
         def saved(path):
             self.status = "Saved " + path.name
             self.log(self.status)
 
-        self.submit("Downloading " + dest.name, work, saved, retry="download")
+        self.submit("Downloading " + dest.name, lambda: copy.run(self.client), saved, retry="download")
 
     @staticmethod
     def _downloadable(f):

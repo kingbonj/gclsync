@@ -14,7 +14,7 @@
   <a href="docs/testing.md">Testing</a>
 </p>
 
-**0.7.1 source preview.** [Upload whole folders or add another drop to the queue](docs/guide.md#drag-and-drop) while a transfer runs. [Select files and folders together](docs/guide.md#select-multiple-files-and-folders) to download, move or remove them. This checkout also adds OneDrive, detachable tabs, grid view and resizable columns. It improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
+**0.7.2 source preview.** [Review matching names](docs/guide.md#when-names-match) before replacing an online file. Downloads now keep both copies automatically. [Upload whole folders or add another drop to the queue](docs/guide.md#drag-and-drop) while a transfer runs. [Select files and folders together](docs/guide.md#select-multiple-files-and-folders) to download, move or remove them. This checkout also adds OneDrive, detachable tabs, grid view and resizable columns. It improves Google token renewal after sleep and preserves upload progress if renewal fails. The 0.5.2 release linked above predates those features. [Build the new package](docs/guide.md#debian-package) to try them.
 
 Gclsync starts disconnected. Connect when you need a file, browse in Gclsync or your file manager, and choose which files to keep offline. Your desktop can start without waiting for a cloud mount.
 
@@ -47,6 +47,12 @@ Switch views beside Refresh or drag a column divider to resize it. Each service 
 Drag a selection box or tick checkboxes in either view. Ctrl+click adds individual items and Shift+click selects a range. The toolbar shows how many items you selected and which actions are available. [See the steps and provider limits](docs/guide.md#select-multiple-files-and-folders).
 
 [![Four selected files and folders in Grid view with Download, Move and Trash actions](docs/screenshots/selection-grid.png)](docs/screenshots.md#list-and-grid)
+
+## When names match
+
+Choose **Replace**, **Keep both**, **Skip** or **Cancel upload** when a manual upload matches an online file. Gclsync checks queued uploads as they start. A duplicate download automatically becomes `Report (1).pdf`, then `Report (2).pdf`. [See when replacement is available](docs/guide.md#when-names-match).
+
+[![Gclsync showing the existing online file, local size and proposed numbered copy](docs/screenshots/upload-conflict.png)](docs/screenshots.md#upload-conflicts)
 
 ## Folder uploads and queue
 

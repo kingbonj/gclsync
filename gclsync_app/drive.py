@@ -92,6 +92,7 @@ class _Upload:
     digest: bytes
     etag: str | None
     media_type: str
+    approved: tuple | None = None
     sent: int = 0
     accepted: int = 0
     result: dict | None = None
@@ -173,6 +174,7 @@ class Drive:
         self.cancel = cancel if cancel is not None else Event()
         self._session = self._new_session()
         self._keys = {}
+        self._folder_drives = {}
         # Only this connected account can resume these transfers. No sidecars,
         # serialized session URLs, timers, or persistent connections.
         self._downloads = {}
@@ -207,6 +209,7 @@ class Drive:
         self._closed = True
         self._token = None
         self._keys.clear()
+        self._folder_drives.clear()
         self._uploads.clear()
         for pending in self._downloads.values():
             pending.data.close()
@@ -226,6 +229,8 @@ class Drive:
         key = item.get("resourceKey")
         if key and _ID.fullmatch(key):
             self._keys[_id(item.get("id"))] = key
+        if item.get("mimeType") == FOLDER and item.get("driveId"):
+            self._folder_drives[_id(item["id"])] = _id(item["driveId"])
         return item
 
     def _request(self, method, url, *, ids=(), headers=None, allow_308=False, retry=None, **kwargs):
@@ -348,7 +353,12 @@ class Drive:
             ids=(file_id,),
             params={"fields": _FIELDS, "supportsAllDrives": "true"},
         ) as r:
-            return self._remember(_entity(r))
+            item = _entity(r)
+            # "root" is an alias. Every other lookup must return its exact ID,
+            # including the last version check just before a replacement.
+            if file_id != "root" and item["id"] != file_id:
+                raise Conflict("Drive returned a different item. Refresh before continuing.")
+            return self._remember(item)
 
     def resolve(self, item):
         seen = set()
@@ -385,7 +395,7 @@ class Drive:
             self.progress(f"Loading Drive ({len(out)} items)", 0, 0)
 
     def shared_drives(self):
-        return self._pages(
+        drives = self._pages(
             "/drives",
             "drives",
             {
@@ -393,12 +403,19 @@ class Drive:
                 "pageSize": 100,
             },
         )
+        for drive in drives:
+            key = _id(drive["id"])
+            self._folder_drives[key] = key
+        return drives
 
     def list_files(self, parent="root", *, view="folder", query="", drive_id=None):
         filters = ["trashed = true" if view == "trash" else "trashed = false"]
         order = "folder,name_natural"
         if view == "folder":
             filters.append(_quote(_id(parent)) + " in parents")
+            # A queued upload has a destination ID but no current browser tab.
+            # A shared drive's full folder listing needs its own corpus.
+            drive_id = drive_id or self._folder_drives.get(parent)
         elif view == "shared":
             filters.append("sharedWithMe")
         elif view == "starred":
@@ -423,9 +440,12 @@ class Drive:
         }
         if drive_id:
             params.update(corpora="drive", driveId=_id(drive_id))
-        return self._pages(
+        items = self._pages(
             "/files", "files", params, ids=(parent,), limit=100 if view == "recent" else None
         )
+        if drive_id and view == "folder" and parent != "root":
+            self._folder_drives[parent] = drive_id
+        return items
 
     def _mutation(self, method, suffix, data, ids=(), **params):
         params.update(supportsAllDrives="true", fields=_FIELDS)
@@ -679,12 +699,14 @@ class Drive:
                 pass
             raise
 
-    def _require_version(self, file_id, etag):
+    def _require_version(self, file_id, etag, approved=None):
         if not isinstance(etag, str) or not _ETAG.fullmatch(etag):
             raise Conflict("Drive did not provide a strong version tag. Upload a separate copy.")
         item = self.get(file_id)
         if item.get("etag") != etag or item.get("trashed"):
             raise Conflict("The online file changed. Your local copy was preserved.")
+        if approved is not None and (item.get("name"), item.get("parents")) != approved:
+            raise Conflict("The Drive file moved or was renamed. Review the destination.")
         if item.get("mimeType", "").startswith(GOOGLE):
             raise Conflict("Google documents and shortcuts cannot be replaced with local files.")
         if item.get("capabilities", {}).get("canModifyContent") is False:
@@ -720,7 +742,7 @@ class Drive:
                 if not chunk and end != size:
                     raise Conflict("The local file changed during upload.")
                 if file_id and end == size:
-                    self._require_version(file_id, state.etag)
+                    self._require_version(file_id, state.etag, state.approved)
                 unchanged()
                 headers = {
                     **conditional,
@@ -750,7 +772,7 @@ class Drive:
                     raise DriveError("Upload position is uncertain. Refresh Drive before trying again.")
             if resume:
                 if file_id:
-                    self._require_version(file_id, state.etag)
+                    self._require_version(file_id, state.etag, state.approved)
                 self.progress("Resuming upload", received, size)
                 resume = False
             elif received == offset:
@@ -791,12 +813,24 @@ class Drive:
         else:
             _id(file_id)
             metadata = {} if name is None else {"name": _name(name)}
-        key = (file_id, parent, metadata.get("name"))
+        manual_replace = not creating and source_stamp is not None
+        key = (file_id, parent, metadata.get("name"), manual_replace)
         state = self._uploads.get(key)
         if state and state.etag != etag:
             del self._uploads[key]
             raise Conflict("The Drive revision changed. Check the online copy before retrying.")
         before = {} if creating or state else self._require_version(file_id, etag)
+        approved = None
+        if manual_replace and not state:
+            # Drive expands "root" to an opaque ID. Pin that resolved location
+            # and the requested name through the last chunk, including retries.
+            parents = before.get("parents")
+            if (
+                before.get("name") != path.name or not isinstance(parents, list)
+                or len(parents) != 1 or (parent != "root" and parents != [parent])
+            ):
+                raise Conflict("The Drive file moved or was renamed. Review the destination.")
+            approved = (path.name, parents)
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as source:
             initial = os.fstat(fd)
@@ -857,7 +891,7 @@ class Drive:
                     },
                 ) as response:
                     location = _session_url(response.headers.get("Location", ""))
-                state = _Upload(location, sha.digest(), etag, media_type)
+                state = _Upload(location, sha.digest(), etag, media_type, approved)
             self._uploads.pop(key, None)
             try:
                 result = self._send_upload(source, unchanged, state, size, file_id, resume)

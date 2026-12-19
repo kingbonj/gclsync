@@ -58,16 +58,23 @@ class BatchUploadTests(TestCase):
         self.assertEqual(self.api.contents[items["zero.txt"]["id"]], b"")
         self.assertEqual(extra.read_bytes(), b"test")
         self.assertFalse(self.client.base.exists())
-        self.assertEqual(len(self.api.calls), 6)
-        self.assertTrue(all(call[0] in {"mkdir", "upload"} for call in self.api.calls))
+        self.assertEqual(len(self.api.calls), 9)
+        self.assertEqual([c for c in self.api.calls if c[0] == "list"], [
+            ("list", "books"), ("list", items["SDR"]["id"]), ("list", items["A & B"]["id"]),
+        ])
 
     def test_duplicate_remote_name_is_never_adopted_or_overwritten(self):
         old = self.api.create("SDR", "books", mime=FOLDER)
         sibling = self.api.create("notes.txt", old["id"], data=b"original")
-        self.assertEqual(self.plan().run(self.client), (1, 1))
+        resolve = Mock(return_value="keep")
+        self.assertEqual(self.plan().run(self.client, resolve), (1, 1))
+        self.assertFalse(resolve.call_args.args[0].replaceable)
+        self.assertEqual(self.api.objects["3"]["name"], "SDR (1)")
         self.assertEqual(self.api.contents[sibling["id"]], b"original")
         self.assertEqual(len(self.api.objects), 4)
-        self.assertEqual(self.api.calls, [("mkdir", "books"), ("upload", None)])
+        self.assertEqual(self.api.calls, [
+            ("list", "books"), ("list", "books"), ("mkdir", "books"), ("list", "3"), ("upload", None)
+        ])
         self.assertNotIn(old["id"], self.api.objects["4"]["parents"])
 
     def test_skip_hidden_links_references_and_special_nodes_without_following_them(self):
@@ -194,7 +201,10 @@ class BatchUploadTests(TestCase):
         self.client.cancel.clear()
         self.assertEqual(batch.run(self.client), (2, 1))
         self.assertEqual(batch.run(self.client), (2, 1))
-        self.assertEqual(self.api.calls, [("mkdir", "books"), ("upload", None), ("upload", None)])
+        self.assertEqual(self.api.calls, [
+            ("list", "books"), ("mkdir", "books"), ("list", "1"), ("upload", None),
+            ("list", "1"), ("upload", None),
+        ])
 
     def test_stalled_file_retries_inside_original_folder_without_crawling_new_files(self):
         batch = self.plan()
@@ -203,7 +213,9 @@ class BatchUploadTests(TestCase):
                 batch.run(self.client)
         (self.folder / "not-approved").touch()
         self.assertEqual(batch.run(self.client), (1, 1))
-        self.assertEqual(self.api.calls, [("mkdir", "books"), ("upload", None)])
+        self.assertEqual(self.api.calls, [
+            ("list", "books"), ("mkdir", "books"), ("list", "1"), ("list", "1"), ("upload", None)
+        ])
         self.assertEqual(self.api.objects["2"]["parents"], ["1"])
         self.assertEqual(self.api.objects["2"]["name"], "notes.txt")
 
@@ -220,7 +232,7 @@ class BatchUploadTests(TestCase):
                 batch.run(self.client)
         with self.assertRaisesRegex(UserError, "Check the destination"):
             batch.run(self.client)
-        self.assertEqual(self.api.calls, [("mkdir", "books"), ("list", "books")])
+        self.assertEqual(self.api.calls, [("list", "books"), ("mkdir", "books"), ("list", "books")])
 
     def test_retry_after_unconfirmed_create_checks_that_no_folder_exists(self):
         batch = self.plan()
@@ -228,7 +240,9 @@ class BatchUploadTests(TestCase):
             with self.assertRaisesRegex(UserError, "Temporary failure"):
                 batch.run(self.client)
         self.assertEqual(batch.run(self.client), (1, 1))
-        self.assertEqual(self.api.calls, [("list", "books"), ("mkdir", "books"), ("upload", None)])
+        self.assertEqual(self.api.calls, [
+            ("list", "books"), ("list", "books"), ("mkdir", "books"), ("list", "1"), ("upload", None)
+        ])
 
     def test_bad_folder_reply_may_not_redirect_children(self):
         good = dict(name="SDR", mimeType=FOLDER, id="created", parents=["books"])
@@ -239,4 +253,4 @@ class BatchUploadTests(TestCase):
             with self.subTest(item=item), patch.object(self.api, "create_folder", return_value=item):
                 with self.assertRaisesRegex(UserError, "did not confirm"):
                     self.plan().run(self.client)
-        self.assertEqual(self.api.calls, [])
+        self.assertEqual(self.api.calls, [("list", "books")] * 7)

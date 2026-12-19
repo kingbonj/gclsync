@@ -87,22 +87,28 @@ class ClientTests(TestCase):
 
         self.api.download.side_effect = download
         with self.assertRaises(drive.Cancelled):
-            self.client.save_copy({}, dst, True)
+            self.client.save_copy({}, dst)
         self.assertEqual(dst.read_text(), "my work")
+        self.assertFalse((self.root / "important (1).txt").exists())
         self.assertFalse(list(self.root.glob(".gclsync-*")))
 
-    def test_destination_replaced_after_confirmation(self):
+    def test_suggested_number_can_be_occupied_before_publication(self):
         self.connect()
         dst = self.root / "important.txt"
         dst.write_text("old")
-        before = dst.lstat()
-        other = self.root / "new"
-        other.write_text("other work")
-        other.replace(dst)
-        with self.assertRaises(UserError):
-            self.client.save_copy({}, dst, before)
-        self.assertEqual(dst.read_text(), "other work")
-        self.assertFalse(self.api.download.called)
+        occupied = self.root / "important (1).txt"
+
+        def download(item, path):
+            path.write_text("new")
+            occupied.write_text("other work")
+
+        self.api.download.side_effect = download
+        saved = self.client.save_copy({}, dst)
+        self.assertEqual(saved.name, "important (2).txt")
+        self.assertEqual(saved.read_text(), "new")
+        self.assertEqual(dst.read_text(), "old")
+        self.assertEqual(occupied.read_text(), "other work")
+        self.api.download.assert_called_once()
 
     def test_destination_changes_while_downloading(self):
         self.connect()
@@ -114,18 +120,41 @@ class ClientTests(TestCase):
             dst.write_text("changed locally")
 
         self.api.download.side_effect = download
-        with self.assertRaises(UserError):
-            self.client.save_copy({}, dst, True)
+        saved = self.client.save_copy({}, dst)
+        self.assertEqual(saved.name, "important (1).txt")
+        self.assertEqual(saved.read_text(), "remote")
         self.assertEqual(dst.read_text(), "changed locally")
 
     def test_local_symlink_not_replaced(self):
         self.connect()
         dst = self.root / "link"
         dst.symlink_to(self.root / "unrelated")
-        with self.assertRaises(UserError):
-            self.client.save_copy({}, dst, True)
-        self.assertFalse(self.api.download.called)
+        self.api.download.side_effect = lambda item, path: path.write_text("remote")
+        saved = self.client.save_copy({}, dst)
+        self.assertEqual(saved.name, "link (1)")
+        self.assertEqual(saved.read_text(), "remote")
         self.assertTrue(dst.is_symlink())
+        self.assertFalse((self.root / "unrelated").exists())
+
+    def test_concurrent_copies_cannot_clobber_one_another(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        self.connect()
+        dest = self.root / "Budget.xlsx"
+        barrier = Barrier(2)
+
+        def download(item, path):
+            path.write_text(item["id"])
+            barrier.wait(timeout=10)
+
+        self.api.download.side_effect = download
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(self.client.save_copy, {"id": key}, dest) for key in ("a", "b")]
+            copies = [job.result() for job in jobs]
+        self.assertEqual({p.name for p in copies}, {"Budget.xlsx", "Budget (1).xlsx"})
+        self.assertEqual([p.read_text() for p in copies], ["a", "b"])
+        self.assertFalse(list(self.root.glob(".gclsync-*")))
 
     def test_virtual_nemo_views_never_sent_as_drive_ids(self):
         self.connect()

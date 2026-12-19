@@ -11,7 +11,7 @@ import test_drive as google
 import test_onedrive as microsoft
 import test_providers as other
 from gclsync_app import drive, onedrive, providers
-from gclsync_app.batch_download import BatchDownload
+from gclsync_app.batch_download import BatchDownload, SingleDownload
 from gclsync_app.client import Client, FOLDER, GOOGLE, SHORTCUT, UserError
 from gclsync_app.drive import Cancelled, DriveError, Stalled
 
@@ -114,11 +114,65 @@ class BatchDownloadTests(TestCase):
         self.assertEqual(batch.run(self.client), (5, 1))
         self.assertEqual((self.out / "old.txt").read_text(), "mine")
         self.assertEqual((self.out / "Docs/old").read_text(), "mine")
-        self.assertEqual((self.out / "Docs (2)/entry").read_text(), "entry")
+        self.assertEqual((self.out / "Docs (1)/entry").read_text(), "entry")
         self.assertTrue((self.out / "link").is_symlink())
         self.assertFalse((self.root / "elsewhere").exists())
-        self.assertEqual((self.out / "link (2)").read_text(), "3")
-        self.assertEqual([(self.out / f"old ({i}).txt").read_text() for i in (2, 3, 4)], ["1", "2", "5"])
+        self.assertEqual((self.out / "link (1)").read_text(), "3")
+        self.assertEqual([(self.out / f"old ({i}).txt").read_text() for i in (1, 2, 3)], ["1", "2", "5"])
+
+    def test_dotted_folders_and_repeated_filenames_use_independent_counters(self):
+        (self.out / "v1.0").mkdir()
+        (self.out / "v1.0 (1)").touch()
+        self.api.list_files.side_effect = lambda key, **_: [
+            item(key + "-a", "notes", GOOGLE + "document"), item(key + "-b", "notes.docx")
+        ]
+        batch = BatchDownload([item("x", "v1.0", FOLDER), item("y", "v1.0", FOLDER)], self.out)
+        self.assertEqual(batch.run(self.client), (4, 2))
+        for num, key in ((2, "x"), (3, "y")):
+            dest = self.out / f"v1.0 ({num})"
+            self.assertEqual((dest / "notes.docx").read_text(), key + "-a")
+            self.assertEqual((dest / "notes (1).docx").read_text(), key + "-b")
+
+    def test_manual_download_retry_after_parent_swap_does_not_save_twice(self):
+        original = self.root / "original"
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        (self.out / "notes.txt").write_text("mine")
+
+        def swap(entry, path):
+            self.write(entry, path)
+            self.out.rename(original)
+            self.out.symlink_to(elsewhere, target_is_directory=True)
+
+        self.api.download.side_effect = swap
+        job = SingleDownload(item("remote"), self.out / "notes.txt")
+        with self.assertRaisesRegex(UserError, "symbolic links"):
+            job.run(self.client)
+        self.assertFalse(list(elsewhere.iterdir()))
+        self.out.unlink()
+        original.rename(self.out)
+        saved = job.run(self.client)
+        self.assertEqual(saved, self.out / "notes (1).txt")
+        self.assertEqual(saved.read_text(), "remote")
+        self.assertEqual((self.out / "notes.txt").read_text(), "mine")
+        self.api.download.assert_called_once()
+
+    def test_manual_retry_numbers_a_new_conflict_and_stays_on_original_connection(self):
+        job = SingleDownload(item("remote"), self.out / "notes.txt")
+        self.api.download.side_effect = Stalled("Interrupted")
+        with self.assertRaises(Stalled):
+            job.run(self.client)
+        (self.out / "notes.txt").write_text("local")
+        self.client.api = Mock()
+        with self.assertRaisesRegex(UserError, "original connection"):
+            job.run(self.client)
+        self.client.api.download.assert_not_called()
+        self.client.api = self.api
+        self.api.download.side_effect = self.write
+        saved = job.run(self.client)
+        self.assertEqual(saved.name, "notes (1).txt")
+        self.assertEqual(saved.read_text(), "remote")
+        self.assertEqual((self.out / "notes.txt").read_text(), "local")
 
     def test_untrusted_names_are_single_visible_local_components(self):
         selection = [

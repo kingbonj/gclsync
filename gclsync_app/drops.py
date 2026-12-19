@@ -245,7 +245,7 @@ def enable_download(window, row, f):
             if transfer and not requested and available(app) and app.generation == generation:
                 requested = True
                 path = destination(transfer.read(), name)
-                app.download_copy(f, path, dropped=True)
+                app.download_copy(f, path)
                 # X Direct Save needs an immediate handshake. File completion and any failure
                 # are reported separately by the normal cancellable transfer worker.
                 status = b"S"

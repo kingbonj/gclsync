@@ -195,38 +195,12 @@ class Client:
     def target(self, f):
         return self.api.resolve(f) if f.get("mimeType") == SHORTCUT else f
 
-    def save_copy(self, f, dest, replace=False):
-        """A cancelled download never leaves a partially written destination."""
+    def save_copy(self, f, dest, *, counters=None):
+        """Publish one complete copy, even if a namesake arrives during transfer."""
+        from .conflict_names import publish_copy
+
         dest = Path(dest)
-        if dest.is_symlink():
-            raise UserError("Choose a file rather than a symbolic link.")
-        original = dest.stat() if dest.exists() else None
-        if original and not replace:
-            raise UserError("That file already exists.")
-        if isinstance(replace, os.stat_result) and (
-            not original
-            or not os.path.samestat(original, replace)
-            or original.st_ctime_ns != replace.st_ctime_ns
-        ):
-            raise UserError("The selected destination changed. Choose a filename again.")
         with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".gclsync-") as tmp:
             part = Path(tmp) / "part"
             self.api.download(self.target(f), part)
-            if self.cancel.is_set():
-                from .drive import Cancelled
-
-                raise Cancelled("Cancelled")
-            if original:
-                now = dest.lstat()
-                if (now.st_dev, now.st_ino, now.st_ctime_ns, now.st_mtime_ns, now.st_size) != (
-                    original.st_dev,
-                    original.st_ino,
-                    original.st_ctime_ns,
-                    original.st_mtime_ns,
-                    original.st_size,
-                ):
-                    raise UserError("The destination changed. Choose a different filename.")
-                os.replace(part, dest)
-            else:
-                os.link(part, dest)
-        return dest
+            return publish_copy(part, dest, self.cancel, counters=counters)

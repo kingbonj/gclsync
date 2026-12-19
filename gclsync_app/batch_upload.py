@@ -11,6 +11,7 @@ import stat
 from .client import FOLDER, UserError
 from .drive import Cancelled, DriveError, _source_stamp
 from .drops import _REFERENCES
+from .upload_conflicts import Destination
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,9 @@ class BatchUpload:
         self._visited = set()
         self._remote = {}
         self._used_ids = {"root", parent}
-        self._uncertain_folder = False
+        self._uncertain_folder = None
+        self._relative = {}
+        self._skipped_files = self._skipped_folders = 0
 
     def scan(self, client):
         """Read local names and metadata only. Never contact the destination here."""
@@ -165,30 +168,22 @@ class BatchUpload:
         finally:
             os.close(readable)
 
-    def _create(self, client, path, parent):
-        if self._uncertain_folder:
-            # A lost reply may have created the folder. Never adopt a namesake or
-            # silently duplicate it on a service that allows non-unique names.
-            entries = client.api.list_files(parent)
-            _check(client)
-            if not isinstance(entries, list) or any(
-                not isinstance(f, dict) or not isinstance(f.get("name"), str)
-                or f["name"].casefold() == path.name.casefold() for f in entries
-            ):
-                raise UserError("Folder creation was not confirmed. Check the destination before retrying.")
-        self._uncertain_folder = True
-        item = client.api.create_folder(path.name, parent)
+    def _create(self, client, path, parent, name, relative):
+        self._uncertain_folder = name
+        item = client.api.create_folder(name, parent)
         if (
             not isinstance(item, dict) or item.get("mimeType") != FOLDER or item.get("trashed")
             or not isinstance(item.get("id"), str) or not item["id"] or item["id"] in self._used_ids
-            or item.get("name") != path.name
+            or item.get("name") != name
             or (parent != "root" and "parents" in item and item["parents"] != [parent])
         ):
             raise UserError("The service did not confirm the new folder. Check the destination.")
         self._remote[path] = item["id"]
+        self._relative[path] = relative + name + "/"
         self._used_ids.add(item["id"])
-        self._uncertain_folder = False
+        self._uncertain_folder = None
         self.created += 1
+        return item
 
     @contextmanager
     def _source(self, entry):
@@ -205,7 +200,16 @@ class BatchUpload:
             # uses O_NOFOLLOW on the leaf and compares the opened file's stamp.
             yield Path("/proc/self/fd") / str(fd) / entry.path.name
 
-    def run(self, client):
+    def _skip(self, entry):
+        if entry.folder:
+            self._remote[entry.path] = None
+            self._skipped_folders += 1
+        else:
+            self._skipped_files += 1
+        self.skipped += 1
+        self._pending.popleft()
+
+    def run(self, client, resolve=None):
         if self._api is None or self._api is not client.api:
             raise UserError("Review the selection and upload on the original connection.")
         _check(client)
@@ -218,27 +222,49 @@ class BatchUpload:
                 _check(client)
                 with self._source(entry):
                     pass
+            destination = None
             while self._pending:
                 _check(client)
                 entry = self._pending[0]
                 path = entry.path
                 parent = self.parent if path in self._roots else self._remote[path.parent]
+                if parent is None:
+                    self._skip(entry)
+                    continue
+                relative = "" if path in self._roots else self._relative[path.parent]
+                if destination is None or destination.parent != parent:
+                    client.progress("Checking destination names", 0, 0)
+                    destination = Destination(client, parent)
+                if self._uncertain_folder:
+                    # A lost reply might have created even a numbered copy.
+                    if destination.contains(self._uncertain_folder):
+                        raise UserError("Folder creation was not confirmed. Check the destination before retrying.")
+                    self._uncertain_folder = None
+                decision = destination.choose(entry, relative, resolve)
+                if decision is None:
+                    self._skip(entry)
+                    continue
+                name, target = decision
                 status = (
-                    f"Creating folder {self.created + 1} of {self.folders}" if entry.folder
-                    else f"Uploading {self.uploaded + 1} of {self.files}"
+                    f"Creating folder {self.created + self._skipped_folders + 1} of {self.folders}"
+                    if entry.folder else f"Uploading {self.uploaded + self._skipped_files + 1} of {self.files}"
                 )
-                client.progress(f"{status} · {path.name}", 0, 0)
+                client.progress(f"{status} · {name}", 0, 0)
                 _check(client)
                 with self._source(entry) as src:
                     _check(client)
                     if entry.folder:
-                        self._create(client, path, parent)
+                        item = self._create(client, path, parent, name, relative)
                     else:
-                        options = {"name": path.name}
+                        options = (
+                            {"file_id": target["id"], "etag": target["etag"]}
+                            if target else {"name": name}
+                        )
                         if getattr(type(client.api), "checks_source_stamp", False) is True:
                             options["source_stamp"] = entry.stamp
-                        client.api.upload(src, parent, **options)
+                        item = client.api.upload(src, parent, **options)
                         self.uploaded += 1
+                    destination.remember(name, item)
                 self._pending.popleft()
         except Cancelled:
             raise

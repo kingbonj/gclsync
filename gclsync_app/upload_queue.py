@@ -2,6 +2,7 @@
 """One FIFO per service. Only local metadata checks overlap a cloud upload."""
 
 from collections import deque
+from concurrent.futures import Future
 from dataclasses import dataclass
 from threading import Event, Thread
 from types import SimpleNamespace
@@ -38,6 +39,7 @@ class UploadQueue:
         self.checking = None
         self.reviewing = False
         self.dirty = False
+        self.question = self.dialog = None
 
     def __len__(self):
         return len(self.ready) + len(self.pending)
@@ -58,12 +60,60 @@ class UploadQueue:
                 and s.generation == req.generation and s.client.api is req.api)
 
     def clear(self):
+        self.cancel_question()
         if self.checking:
             self.checking[1].set()
             self.checking = None
         self.pending.clear()
         self.ready.clear()
         self.dirty = False
+
+    def cancel_question(self):
+        if self.dialog:
+            self.dialog.close()
+        if self.question:
+            self.question[2].set_result("cancel")
+            self.question = None
+
+    def _resolve(self, req, conflict):
+        # Only the existing transfer worker sleeps. No polling or GTK calls
+        # from that thread, and no provider traffic while waiting for consent.
+        answer = Future()
+        GLib.idle_add(self._receive, req, conflict, answer)
+        return answer.result()
+
+    def _receive(self, req, conflict, answer):
+        s = self.session
+        if not self._current(req) or s.cancel.is_set():
+            answer.set_result("cancel")
+            return False
+        if s._stall_source:
+            GLib.source_remove(s._stall_source)
+            s._stall_source = 0
+        self.question = req, conflict, answer
+        s.waiting = True
+        s.status = s._operation = "Upload conflict · " + conflict.path.name
+        s.done = s.total = 0
+        s.update()
+        self.pump()
+        return False
+
+    def _ask(self):
+        req, conflict, answer = self.question
+        self.question = None
+        self.reviewing = True
+        s = self.session
+        try:
+            decision = s._resolve_upload(conflict, req.destination)
+            if not self._current(req) or s.cancel.is_set():
+                decision = "cancel"
+            else:
+                s._tick(s.serial, "Checking destination names", 0, 0)
+            answer.set_result(decision)
+        except Exception as error:
+            answer.set_exception(error)
+        finally:
+            self.reviewing = False
 
     def remove(self, req):
         # A menu can outlive the transition from waiting to active. Never
@@ -87,6 +137,10 @@ class UploadQueue:
         s = self.session
         if self.reviewing or s._modal or s.stopping or s.exiting or not s.connected:
             return
+        if self.question:
+            self._ask()
+            if s.stopping or s.exiting or not s.connected:
+                return
         if not s.busy and self.ready:
             req = self.ready.popleft()
             if self._current(req):
@@ -179,5 +233,6 @@ class UploadQueue:
 
         s.submit(
             "Upload " + req.title + " → " + req.destination,
-            lambda: req.batch.run(s.client), uploaded, retry="upload", quiet=bool(s.error),
+            lambda: req.batch.run(s.client, lambda conflict: self._resolve(req, conflict)),
+            uploaded, retry="upload", quiet=bool(s.error),
         )

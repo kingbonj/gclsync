@@ -731,6 +731,7 @@ class Session(Actions):
         if self.stopping:
             return
         self.cancel.set()
+        self.uploads.cancel_question()
         self.status = "Cancelling…"
         self.update()
 

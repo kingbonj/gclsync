@@ -246,6 +246,29 @@ class ProviderTests(unittest.TestCase):
         with self.assertRaises(Conflict):
             self.db.upload(self.out, "root", file_id=DBID, etag=REV)
 
+    @patch.object(providers, "_BLOCK", 4)
+    def test_db_manual_replacement_rechecks_location_at_final_commit(self):
+        self.out.write_bytes(DATA)
+        for current in (
+            dbfile(path_display="/Elsewhere/Hello.txt"),
+            dbfile(path_display="/Renamed.txt", name="Renamed.txt"), dbfile(rev="changed"),
+            dbfile(is_downloadable=False),
+        ):
+            self.db._item(dbfile())
+            self.send.reset_mock()
+            self.queue(reply({"session_id": "session"}), reply(current))
+            with self.assertRaisesRegex(Conflict, "moved or changed"):
+                self.db.upload(
+                    self.out, "root", file_id=DBID, etag=REV,
+                    source_stamp=providers._source_stamp(self.out.stat()),
+                )
+            self.assertEqual(
+                [c.args[2].split("/")[-1] for c in self.send.call_args_list],
+                ["start", "get_metadata"],
+            )
+            self.assertEqual(self.args()["path"], DBID)
+            self.assertFalse(self.db.can_resume)
+
     def test_db_folder_rename_copy_move_delete(self):
         folder = dbdir()
         del folder[".tag"]
@@ -409,6 +432,24 @@ class ProviderTests(unittest.TestCase):
         self.queue(reply(status=412))
         with self.assertRaises(Conflict):
             self.nc.upload(self.out, "root")
+
+    def test_nc_manual_replacement_never_follows_moves_or_adopts_a_namesake(self):
+        self.out.write_bytes(DATA)
+        for original, responses in (
+            ("/Elsewhere/Hello.txt", []),
+            ("/Hello.txt", [dav(davrow(key="6"))]),
+            ("/Hello.txt", [reply(status=404)]),
+        ):
+            self.nc._paths["nc:5"] = original
+            self.send.reset_mock()
+            self.queue(*responses)
+            with self.assertRaises((Conflict, NotFound)):
+                self.nc.upload(
+                    self.out, "root", file_id="nc:5", etag=ETAG,
+                    source_stamp=providers._source_stamp(self.out.stat()),
+                )
+            self.assertEqual(self.send.call_count, len(responses))
+            self.assertTrue(all(c.args[1] == "PROPFIND" for c in self.send.call_args_list))
 
     def test_nc_folder_create_copy_rename_star(self):
         self.queue(reply(status=201), dav(davrow("/Dir", "2", folder=True)))

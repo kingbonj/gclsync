@@ -14,10 +14,10 @@ For other distributions, follow [the per-user source instructions](#per-user-ins
 
 ### Debian package
 
-Use the 0.7.1 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
+Use the 0.7.2 package and its matching checksum. To build them from this source tree, run `python3 -IB packaging/build_deb.py` from the project root, then open the `dist` directory. Quit Gclsync before upgrading. In the directory containing both files, run the following command.
 
 ```sh
-sha256sum -c gclsync_0.7.1_all.deb.sha256 && sudo apt install ./gclsync_0.7.1_all.deb
+sha256sum -c gclsync_0.7.2_all.deb.sha256 && sudo apt install ./gclsync_0.7.2_all.deb
 ```
 
 Launch **Gclsync** from the applications menu or run `/usr/bin/gclsync` as your regular user. To remove the system package, quit the tray and run `sudo apt remove gclsync`. Your profile stays in your home directory.
@@ -61,7 +61,7 @@ The installer puts the program in `~/.local/lib/volmar-gclsync`, the launcher in
 
 Open the panel or account menu and choose **Check for updates…**. Gclsync contacts the public [kingbonj/gclsync releases page](https://github.com/kingbonj/gclsync/releases) through the GitHub API. This works while disconnected from cloud storage. There is no scheduled check or startup request.
 
-If a newer stable version is available, review the version, filename and size. Select **Download .deb**, then choose a local folder. The footer shows progress and lets you cancel. Gclsync checks the size, SHA-256 digest supplied by GitHub and Debian package header before saving the file. Choose another folder if a file with that name already exists. A failed or cancelled download can be retried from the beginning.
+If a newer stable version is available, review the version, filename and size. Select **Download .deb**, then choose a local folder. The footer shows progress and lets you cancel. Gclsync checks the size, SHA-256 digest supplied by GitHub and Debian package header before saving the file. An existing package is kept and the new download gets a numbered name. A failed or cancelled download can be retried from the beginning.
 
 After verification, choose **Open folder** to find the package. Quit Gclsync before installing it. The app never runs the package or asks for an administrator password. The digest verifies consistency with GitHub’s release metadata. It is not an independent signature from the maintainer.
 
@@ -177,7 +177,7 @@ Use **New** and the item menu to upload, create folders, rename, copy or move. F
 
 **Upload files and folders.** Drag local files, folders or a mix from your desktop or file manager into List or Grid. Drop on a folder to put them inside it. Drop on empty space or a file to use the current folder. Check the destination banner. You can also choose **New → Upload folders…** or **New → Upload files…**.
 
-Gclsync scans folders locally before asking you to confirm. Review the account, destination, names, file and folder counts, total size and skipped entries. Choose **Upload** to copy the tree, including empty folders. Cancelling this prompt sends nothing. Originals stay on your computer. Gclsync never merges with an existing cloud folder. Services that allow duplicate names may create a separate folder of the same name.
+Gclsync scans folders locally before asking you to confirm. Review the account, destination, names, file and folder counts, total size and skipped entries. Choose **Upload** to copy the tree, including empty folders. Cancelling this prompt sends nothing. Originals stay on your computer. If a name is already in use, Gclsync asks how to handle it when the upload reaches that item.
 
 **Add to an upload in progress.** Drop the next selection and choose **Add to queue**. The current transfer keeps running while you review it. Each service processes its own queue in order. Each drop keeps the destination you chose, even when another job finishes during the confirmation.
 
@@ -190,9 +190,24 @@ Gclsync scans folders locally before asking you to confirm. Review the account, 
 **Download on X11.** On Cinnamon X11, drag the icon or name of a single downloadable file from Gclsync onto the desktop background or an open local folder in Nemo. Follow the transfer in Gclsync. The destination file appears when the transfer completes. The cloud copy stays in place. To choose another name, use **Save a copy…**.
 
 - Use **Download** for multiple items. X11 direct save handles one cloud file per drag. Supported Google editor documents use their export format. Open a shortcut’s target before downloading it.
-- Direct save requires Python Xlib (`python3-xlib` on Debian) and an X11 file manager that supports X Direct Save. Use a visible local destination without symlinks. Gclsync refuses to overwrite existing files. Use **Save a copy…** on Wayland and other desktops without direct save.
+- Direct save requires Python Xlib (`python3-xlib` on Debian) and an X11 file manager that supports X Direct Save. Use a visible local destination without symlinks. Gclsync automatically numbers copies when a local name is taken. Use **Save a copy…** on Wayland and other desktops without direct save.
 - A drag makes a separate copy. Use **Available offline** if you want Gclsync to track subsequent edits.
 - The temporary file manager view contains references. Start cloud downloads from Gclsync itself.
+
+## When names match
+
+For manual uploads, including **New**, drag and drop and queued transfers, Gclsync checks the destination folder when the job runs. A matching name opens a prompt for that item. Check the service, folder, local file and proposed copy name before deciding.
+
+| Choice | Result |
+| --- | --- |
+| **Keep both** | Upload a separate copy using the name shown, such as `Report (1).pdf`. If that name is taken, the next available number is used when preparing the prompt. A folder gets a separate tree. |
+| **Replace** | Update the contents of the single writable online file you reviewed. Its identity and version are checked again before sending. |
+| **Skip** | Leave the online item alone and continue with the batch. Skipping a folder skips its entire subtree. |
+| **Cancel upload** | Stop this batch. Completed items stay online and the next approved job can proceed. **Retry** checks names again. |
+
+**Replace** is unavailable for folders, shortcuts, Google editor documents, ambiguous matches and items without a usable version or write permission. Gclsync never merges folders during a manual upload. If the target changes while you decide, review the destination before retrying. Another client can still race the final request, particularly on services such as Google Drive that permit duplicate names.
+
+**Downloads keep both copies automatically.** If `Report.pdf` exists, the next downloads become `Report (1).pdf`, `Report (2).pdf` and so on. This applies to **Save a copy**, drag-out downloads, multiple selections and folders. The app takes the first available name when it saves the completed file, even if another download just claimed the original name. Offline sync uses its own version checks and recovery workflow.
 
 ## Offline files and recovery
 

@@ -3,7 +3,6 @@
 
 import hashlib
 import json
-import os
 import re
 import tempfile
 from contextlib import contextmanager
@@ -15,6 +14,7 @@ import requests
 
 from . import __version__, network
 from .client import UserError
+from .conflict_names import publish_copy
 from .drive import Cancelled
 
 _LATEST = "https://api.github.com/repos/kingbonj/gclsync/releases/latest"
@@ -181,19 +181,12 @@ def download(release, destination: Path, progress, cancel) -> Path:
     destination = Path(destination)
     if cancel.is_set():
         raise Cancelled("Download cancelled.")
-    if os.path.lexists(destination):
-        raise UpdateError("That file already exists. Choose a new filename.")
     try:
         with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".gclsync-") as tmp:
             part = Path(tmp) / "package"
             _fetch(release, part, progress, cancel)
-            if cancel.is_set():
-                raise Cancelled("Download cancelled.")
-            os.link(part, destination)
-    except FileExistsError:
-        raise UpdateError("The destination already exists. Choose a new filename.") from None
+            return publish_copy(part, destination, cancel)
     except OSError:
         raise UpdateError(
             "Could not save the package. Check free space and choose a local folder."
         ) from None
-    return destination

@@ -110,6 +110,7 @@ class _Digest:
 
 
 class OneDrive(_Provider):
+    case_insensitive_names = True
     features = (_COMMON - {"copy"}) | {"web", "trash_item"}
 
     def __init__(self, token, progress=None, cancel=None):
@@ -365,11 +366,18 @@ class OneDrive(_Provider):
                     return start
         raise Conflict("OneDrive could not confirm the uploaded position. Restart the upload.")
 
-    def _check_replace(self, file_id, headers):
-        if file_id is not None and self.get(file_id).get("etag") != headers["If-Match"]:
+    def _check_replace(self, file_id, headers, parent):
+        if file_id is None:
+            return
+        current = self.get(file_id)
+        if (
+            current.get("etag") != headers["If-Match"]
+            or not current["capabilities"]["canModifyContent"]
+            or (parent is not None and current.get("parents") != [parent])
+        ):
             raise Conflict("OneDrive changed during upload. Check both copies.")
 
-    def _upload_session(self, dest, headers, behavior, src, size, unchanged, digest, file_id):
+    def _upload_session(self, dest, headers, behavior, src, size, unchanged, digest, file_id, parent):
         stamp = _source_stamp(os.fstat(src.fileno()))
         prior = self._uploads.pop(dest, None)
         position, url = 0, None
@@ -408,7 +416,8 @@ class OneDrive(_Provider):
                 # Graph checks If-Match at session creation. Check again at
                 # commit time, even when the file fits in one fragment.
                 self._uploads.pop(dest, None)  # Never replay an uncertain commit.
-                self._check_replace(file_id, headers)
+                self._check_replace(file_id, headers, parent)
+                unchanged()
             else:
                 if len(self._uploads) >= 8 and dest not in self._uploads:
                     self._uploads.pop(next(iter(self._uploads)))
@@ -442,14 +451,16 @@ class OneDrive(_Provider):
             dest = _endpoint(parent) + ":/" + quote(name, safe="") + ":"
             headers, behavior = {}, "fail"
         digest = _Digest()
+        approved_parent = parent if source_stamp is not None else None
         with _source(path, source_stamp) as (src, size, unchanged):
             if size:
                 raw = self._upload_session(
-                    dest, headers, behavior, src, size, unchanged, digest, file_id
+                    dest, headers, behavior, src, size, unchanged, digest, file_id, approved_parent
                 )
             else:
                 # Empty files have no valid byte range for a session PUT.
-                self._check_replace(file_id, headers)
+                self._check_replace(file_id, headers, approved_parent)
+                unchanged()
                 raw = self._graph(
                     "PUT", dest + "/content", params={_BEHAVIOR: behavior},
                     headers={"Content-Type": _BINARY, **(headers or {"If-None-Match": "*"})}, data=b"",

@@ -375,6 +375,19 @@ class OneDriveTests(unittest.TestCase):
         self.api.upload(self.path, "root", file_id=KEY, etag=TAG)
         self.assertEqual(self.call().kwargs["headers"]["If-Match"], TAG)
 
+    def test_manual_replacement_cannot_follow_a_move_or_replace_a_folder(self):
+        for item in (file(parentReference={"id": "other"}), folder(id=KEY)):
+            for data in (DATA, b""):
+                self.path.write_bytes(data)
+                session = [reply({"uploadUrl": UPLOAD})] if data else []
+                self.queue(*session, reply(item))
+                with self.assertRaises(Conflict):
+                    self.api.upload(
+                        self.path, ROOT, file_id=KEY, etag=TAG,
+                        source_stamp=onedrive._source_stamp(self.path.stat()),
+                    )
+                self.assertTrue(all(c.args[1] != "PUT" for c in self.send.call_args_list))
+
     def test_folders_rename_move_and_recycle_bin(self):
         self.queue(reply(folder(), 201))
         self.assertEqual(self.api.create_folder("Dir")["mimeType"], FOLDER)

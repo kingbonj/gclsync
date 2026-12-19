@@ -43,6 +43,91 @@ class UploadSourceTests(TestCase):
         self.assertEqual(self.file.read_bytes(), other.DATA)
         return self.request.call_args_list
 
+    def conflict_upload(self, provider, responses, choice="replace"):
+        self.addCleanup(provider.close)
+        self.client.api = provider
+        self.request.side_effect = responses
+        plan = BatchUpload([self.file], "root").scan(self.client)
+        decide = Mock(return_value=choice)
+        self.assertEqual(plan.run(self.client, decide), (1, 0))
+        decide.assert_called_once()
+        self.assertTrue(decide.call_args.args[0].replaceable)
+        self.assertEqual(self.file.read_bytes(), other.DATA)
+        return self.request.call_args_list
+
+    def test_replace_drive_uses_get_etag_and_never_renames(self):
+        old = dict(google.file(b"old", version="1"), name=self.file.name, parents=["driveRoot"])
+        row = google.response({"files": [old]})
+        doc = google.response(old, ETag='"old"')
+        new = dict(google.file(other.DATA), name=self.file.name, parents=["driveRoot"])
+        calls = self.conflict_upload(drive.Drive(*self.args), [
+            row, doc, row, doc, doc, google.init(), doc, google.response(new, ETag='"new"'),
+        ])
+        patch, put = calls[-3], calls[-1]
+        self.assertEqual(patch.args[1:3], ("PATCH", drive.UPLOAD + "/blob"))
+        self.assertEqual(patch.kwargs["json"], {})
+        for write in (patch, put):
+            self.assertEqual(write.kwargs["headers"]["If-Match"], '"old"')
+        self.assertEqual(put.kwargs["data"], other.DATA)
+
+    def test_keep_drive_copies_use_a_new_number_even_if_drive_allows_duplicate_names(self):
+        doc = dict(google.file(b"old"), name=self.file.name)
+        occupied = dict(doc, id="copy1", name="Hello (1).txt")
+        listing = google.response({"files": [doc, occupied]})
+        copy = dict(google.file(other.DATA), id="copy2", name="Hello (2).txt")
+        calls = self.conflict_upload(drive.Drive(*self.args), [
+            listing, google.response(doc, ETag='"old"'), listing,
+            google.init(), google.response(copy, ETag='"new"'),
+        ], "keep")
+        create = calls[-2]
+        self.assertEqual(create.args[1:3], ("POST", drive.UPLOAD))
+        self.assertEqual(create.kwargs["json"], {"name": copy["name"], "parents": ["root"]})
+        self.assertNotIn("If-Match", create.kwargs["headers"])
+
+    def test_replace_onedrive_matches_case_insensitively_and_writes_by_id(self):
+        old = microsoft.file(b"old", name="HELLO.txt")
+        row, doc = microsoft.reply({"value": [old]}), microsoft.reply(old)
+        calls = self.conflict_upload(onedrive.OneDrive(*self.args), [
+            row, doc, row, doc, microsoft.reply({"uploadUrl": microsoft.UPLOAD}), doc,
+            microsoft.reply(microsoft.file(other.DATA, name=old["name"], eTag='"v2"')),
+        ])
+        create = calls[-3]
+        self.assertIn("/items/" + old["id"] + "/createUploadSession", create.args[2])
+        self.assertEqual(create.kwargs["headers"]["If-Match"], microsoft.TAG)
+        self.assertEqual(create.kwargs["json"]["item"][microsoft.BEHAVIOR], "replace")
+        self.assertEqual(calls[-1].kwargs["data"], other.DATA)
+
+    def test_replace_dropbox_matches_case_insensitively_and_checks_the_revision(self):
+        old = other.dbfile(b"old", name="hello.TXT", path_display="/hello.TXT")
+        row, doc = other.reply({"entries": [old]}), other.reply(old)
+        calls = self.conflict_upload(providers.Dropbox(*self.args), [
+            row, doc, row, doc, doc,
+            other.reply(other.dbfile(rev="changed", name=old["name"], path_display="/hello.TXT")),
+        ])
+        commit = json.loads(calls[-1].kwargs["headers"]["Dropbox-API-Arg"])
+        self.assertEqual(commit["path"], old["id"])
+        self.assertEqual(commit["mode"], {".tag": "update", "update": old["rev"]})
+        self.assertTrue(commit["strict_conflict"])
+        self.assertFalse(commit["autorename"])
+
+    def test_replace_nextcloud_puts_only_the_selected_version(self):
+        written = []
+
+        def request(session, method, url, cancel, **options):
+            if url == other.BASE + "/":
+                self.assertEqual(method, "PROPFIND")
+                return other.dav(other.davrow("/", "1", folder=True), other.davrow())
+            self.assertEqual(url, other.BASE + "/Hello.txt")
+            if method == "PUT":
+                self.assertEqual(options["headers"]["If-Match"], other.ETAG)
+                written.append(b"".join(options["data"]))
+                return other.reply(status=204, ETag='"new"')
+            self.assertEqual(method, "PROPFIND")
+            return other.dav(other.davrow(tag='"new"' if written else other.ETAG))
+
+        self.conflict_upload(providers.Nextcloud(other.SERVER, "ada", *self.args), request)
+        self.assertEqual(written, [other.DATA])
+
     def test_replaced_regular_file_does_not_send_bytes_on_any_provider(self):
         expected = drive._source_stamp(self.file.stat())
         replacement = self.root / "other"
@@ -64,34 +149,41 @@ class UploadSourceTests(TestCase):
         folder = dict(id="newFolder", name="Dir", mimeType=FOLDER, parents=["opaqueDriveRoot"])
         doc = dict(google.file(other.DATA), parents=["newFolder"], name=self.file.name)
         calls = self.upload(drive.Drive(*self.args), [
-            google.response(folder), google.init(), google.response(doc, ETag='"etag"'),
+            google.response({"files": []}), google.response(folder),
+            google.response({"files": []}), google.init(), google.response(doc, ETag='"etag"'),
         ])
-        self.assertEqual(len(calls), 3)
-        self.assertEqual(calls[0].kwargs["json"]["mimeType"], FOLDER)
-        self.assertEqual(calls[1].kwargs["json"], {"name": "Hello.txt", "parents": ["newFolder"]})
-        self.assertEqual(calls[2].kwargs["data"], other.DATA)
+        self.assertEqual(len(calls), 5)
+        self.assertIn("'root' in parents", calls[0].kwargs["params"]["q"])
+        self.assertEqual(calls[1].kwargs["json"]["mimeType"], FOLDER)
+        self.assertIn("'newFolder' in parents", calls[2].kwargs["params"]["q"])
+        self.assertEqual(calls[3].kwargs["json"], {"name": "Hello.txt", "parents": ["newFolder"]})
+        self.assertEqual(calls[4].kwargs["data"], other.DATA)
 
     def test_onedrive_uploads_into_the_new_folder_with_conflict_behavior_fail(self):
         meta = microsoft.folder()
         item = microsoft.file(other.DATA, name=self.file.name, parentReference={"id": meta["id"]})
         calls = self.upload(onedrive.OneDrive(*self.args), [
-            microsoft.reply(meta, 201), microsoft.reply({"uploadUrl": microsoft.UPLOAD}),
-            microsoft.reply(item, 201),
+            microsoft.reply({"value": []}), microsoft.reply(meta, 201),
+            microsoft.reply({"value": []}),
+            microsoft.reply({"uploadUrl": microsoft.UPLOAD}), microsoft.reply(item, 201),
         ])
-        self.assertEqual(len(calls), 3)
-        self.assertEqual(calls[0].kwargs["json"][microsoft.BEHAVIOR], "fail")
-        self.assertIn(meta["id"] + ":/Hello.txt:", calls[1].args[2])
-        self.assertEqual(calls[1].kwargs["json"]["item"][microsoft.BEHAVIOR], "fail")
-        self.assertEqual(calls[2].kwargs["data"], other.DATA)
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(calls[1].kwargs["json"][microsoft.BEHAVIOR], "fail")
+        self.assertTrue(calls[2].args[2].endswith(meta["id"] + "/children"))
+        self.assertIn(meta["id"] + ":/Hello.txt:", calls[3].args[2])
+        self.assertEqual(calls[3].kwargs["json"]["item"][microsoft.BEHAVIOR], "fail")
+        self.assertEqual(calls[4].kwargs["data"], other.DATA)
 
     def test_dropbox_adds_inside_created_folder_without_replacing_files(self):
         folder = other.dbdir()
         calls = self.upload(providers.Dropbox(*self.args), [
-            other.reply({"metadata": folder}), other.reply(folder),
+            other.reply({"entries": []}), other.reply({"metadata": folder}),
+            other.reply({"entries": []}), other.reply(folder),
             other.reply(other.dbfile(path_display="/Dir/Hello.txt")),
         ])
-        self.assertEqual(len(calls), 3)
-        self.assertEqual(json.loads(calls[0].kwargs["data"])["path"], "/Dir")
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(json.loads(calls[1].kwargs["data"])["path"], "/Dir")
+        self.assertEqual(json.loads(calls[2].kwargs["data"])["path"], folder["id"])
         upload = json.loads(calls[-1].kwargs["headers"]["Dropbox-API-Arg"])
         self.assertEqual(upload["path"], "/Dir/Hello.txt")
         self.assertEqual(upload["mode"], "add")
@@ -102,6 +194,9 @@ class UploadSourceTests(TestCase):
         sent = []
 
         def request(session, method, url, cancel, **options):
+            if method == "PROPFIND" and url == other.BASE + "/":
+                self.assertEqual(options["headers"]["Depth"], "1")
+                return other.dav(other.davrow("/", "1", folder=True))
             if method == "MKCOL":
                 self.assertTrue(url.endswith("/Dir"))
                 self.assertEqual(options["headers"]["If-None-Match"], "*")

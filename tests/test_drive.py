@@ -191,6 +191,25 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(self.api.shared_drives(), [{"id": "d1"}])
         self.assertIn("storageQuota", self.api.about())
 
+    def test_queued_listing_remembers_shared_drive_for_root_and_created_folders(self):
+        folder = dict(id="sub", name="Work", mimeType=drive.FOLDER, driveId="team")
+        self.queue(
+            response({"drives": [{"id": "team"}]}), response({"files": []}),
+            response(folder), response({"nextPageToken": "next"}), response({"files": [file()]}),
+            response({"files": []}),
+        )
+        self.api.shared_drives()
+        self.api.list_files("team")
+        self.api.create_folder("Work", "team")
+        self.assertEqual(self.api.list_files("sub"), [file()])
+        for n in (1, 3, 4):
+            params = self.call(n).kwargs["params"]
+            self.assertEqual((params["corpora"], params["driveId"]), ("drive", "team"))
+        self.api.list_files("root")
+        self.assertNotIn("driveId", self.call(-1).kwargs["params"])
+        self.api.close()
+        self.assertFalse(self.api._folder_drives)
+
     def test_refresh_token_once_on_401(self):
         self.queue(response(status=401), response(status=401))
         with self.assertRaises(drive.DriveError):
@@ -379,6 +398,34 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(self.call(3).kwargs["headers"]["If-Match"], '"old"')
         self.assertEqual(self.call(1).args[0], "PATCH")
         self.assertNotIn("parents", self.call(1).kwargs["json"])
+
+    def test_same_version_tag_on_another_id_cannot_authorize_replacement(self):
+        self.path.write_bytes(b"hello")
+        self.queue(
+            response(file(), ETag='"old"'), init(),
+            response(file(key="namesake"), ETag='"old"'),
+        )
+        with self.assertRaisesRegex(drive.Conflict, "different item"):
+            self.api.upload(self.path, "root", file_id="blob", etag='"old"')
+        self.assertEqual([call.args[0] for call in self.req.call_args_list], ["GET", "PATCH", "GET"])
+        self.queue(response(dict(id="opaque", mimeType=drive.FOLDER)))
+        self.assertEqual(self.api.get("root")["id"], "opaque")
+
+    def test_manual_replacement_cannot_follow_a_move_or_rename_during_transfer(self):
+        self.path.write_bytes(b"hello")
+        original = dict(file(), name=self.path.name, parents=["opaqueRoot"])
+        for change in ({"parents": ["other"]}, {"name": "renamed.bin"}):
+            self.req.reset_mock()
+            self.queue(
+                response(original, ETag='"old"'), init(),
+                response(dict(original, **change), ETag='"old"'),
+            )
+            with self.assertRaisesRegex(drive.Conflict, "moved or was renamed"):
+                self.api.upload(
+                    self.path, "root", file_id="blob", etag='"old"',
+                    source_stamp=drive._source_stamp(self.path.stat()),
+                )
+            self.assertEqual([c.args[0] for c in self.req.call_args_list], ["GET", "PATCH", "GET"])
 
     def test_metadata_changes_and_sharing_are_scoped(self):
         self.queue(

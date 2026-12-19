@@ -2,6 +2,8 @@
 """Batch confirmations, provider restrictions and worker completion in GTK."""
 
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -161,6 +163,41 @@ class BatchActionsTests(FileViewFixture, TestCase):
             batch.return_value.skipped = 1
             then((2, 1))
             self.assertIn("Skipped 1", self.s.error)
+
+    def test_save_a_copy_never_prompts_for_overwrite_and_reports_actual_name(self):
+        from gclsync_app.client import Client
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        dest = Path(folder.name) / "Same.jpg"
+        dest.write_bytes(b"original")
+        chooser = Mock()
+        chooser.get_filename.return_value = str(dest)
+        client = Client(Mock(), self.s.cancel, Path(folder.name) / "data")
+        client.api = Mock()
+        client.api.download.side_effect = lambda item, path: path.write_bytes(b"download")
+        with (
+            patch.object(self.s, "client", client),
+            patch.object(self.Gtk.FileChooserNative, "new", return_value=chooser),
+            patch.object(self.s, "_run_modal", return_value=self.Gtk.ResponseType.CANCEL) as modal,
+            patch.object(self.s, "submit") as submit,
+        ):
+            self.s.save(self.items[1])
+            submit.assert_not_called()
+            modal.return_value = self.Gtk.ResponseType.ACCEPT
+            self.s.save(self.items[1])
+            chooser.set_do_overwrite_confirmation.assert_called_with(False)
+            chooser.set_current_name.assert_called_with("Same.jpg")
+            self.assertEqual(submit.call_args.kwargs["retry"], "download")
+            _, work, then = submit.call_args.args
+            saved = work()
+            then(saved)
+            self.assertEqual(saved, dest.with_name("Same (1).jpg"))
+            self.assertEqual(saved.read_bytes(), b"download")
+            self.assertEqual(dest.read_bytes(), b"original")
+            self.assertEqual(self.s.status, "Saved Same (1).jpg")
+            self.assertEqual(work(), saved)
+            client.api.download.assert_called_once()
 
     def test_large_review_lists_every_name_and_defaults_to_cancel(self):
         items = [dict(self.items[1], name=f"file-{i}") for i in range(200)]

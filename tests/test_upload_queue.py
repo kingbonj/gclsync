@@ -40,7 +40,7 @@ class UploadQueueTests(FileViewFixture, TestCase):
         send = self.api.upload
 
         def blocked(path, parent, **kw):
-            self.calls.append((kw["name"], parent))
+            self.calls.append((kw.get("name") or self.api.objects[kw["file_id"]]["name"], parent))
             if not self.entered.is_set():
                 self.entered.set()
                 if not self.release.wait(6):
@@ -100,7 +100,8 @@ class UploadQueueTests(FileViewFixture, TestCase):
         self.assertEqual(self.calls, [
             ("one", "root"), ("two", "root"), ("three", "books"), ("four", "root")
         ])
-        self.assertEqual(self.api.calls.count(("list", "root")), 1)
+        # One name check per batch targeting root, then one final view refresh.
+        self.assertEqual(self.api.calls.count(("list", "root")), 3)
         self.assertFalse(self.page.queue_button.get_visible())
         self.assertFalse(self.a.retries or self.a.error)
 
@@ -117,6 +118,85 @@ class UploadQueueTests(FileViewFixture, TestCase):
         self.idle()
         self.assertEqual(self.calls[2:], [("one", "root"), ("two", "root")])
         self.assertFalse(self.a.retries)
+
+    def test_queued_names_checked_at_dispatch_and_decided_on_gtk_thread(self):
+        from threading import get_ident
+
+        gtk_thread = get_ident()
+        prompts = []
+
+        def resolve(info, destination):
+            prompts.append((get_ident(), info.duplicate, destination, self.a.waiting, self.a._stall_source))
+            return "keep"
+
+        self.a._resolve_upload = resolve
+        self.begin()
+        self.drop("one")
+        self.drop("three")
+        self.until(lambda: len(self.a.uploads.ready) == 2)
+        self.assertFalse(prompts)
+        self.release.set()
+        self.idle()
+        self.assertEqual(prompts, [(gtk_thread, "one (1)", "My Drive", True, 0)])
+        self.assertEqual([c[0] for c in self.calls], ["one", "two", "one (1)", "three"])
+        self.assertFalse(self.a.waiting or self.a.error or self.a.retries)
+
+    def test_conflict_cancel_keeps_later_batches_and_retry_rechecks_the_name(self):
+        self.a._resolve_upload = Mock(side_effect=["cancel", "replace"])
+        self.api.create("two", data=b"old")
+        self.begin()
+        self.drop("four")
+        self.until(lambda: len(self.a.uploads.ready) == 1)
+        self.release.set()
+        self.idle()
+        self.assertEqual(self.api.contents["1"], b"old")
+        self.assertEqual([c[0] for c in self.calls], ["one", "four"])
+        self.assertEqual(len(self.a.retries), 1)
+        self.a.retry_transfer()
+        self.idle()
+        self.assertEqual(self.a._resolve_upload.call_count, 2)
+        self.assertEqual([c[0] for c in self.calls], ["one", "four", "two"])
+        self.assertEqual(self.api.contents["1"], b"two")
+        self.assertFalse(self.a.retries)
+
+    def test_background_conflict_waits_for_add_to_queue_review_to_close(self):
+        self.a._resolve_upload = Mock(return_value="skip")
+        self.api.create("two")
+        self.begin()
+
+        def review(*args, **kwargs):
+            self.a._modal += 1
+            try:
+                self.release.set()
+                self.until(lambda: self.a.uploads.question is not None)
+                self.a._resolve_upload.assert_not_called()
+            finally:
+                self.a._modal -= 1
+                self.a._plan()
+            return True
+
+        self.a._dialog.side_effect = review
+        self.drop("three")
+        self.idle()
+        self.a._resolve_upload.assert_called_once()
+        self.assertEqual([c[0] for c in self.calls], ["one", "three"])
+        self.assertFalse(self.a.error or self.a.retries)
+
+    def test_disconnect_while_waiting_for_another_dialog_releases_worker(self):
+        self.a._resolve_upload = Mock(return_value="replace")
+        self.api.create("two")
+        self.begin()
+        self.a._modal += 1
+        try:
+            self.release.set()
+            self.until(lambda: self.a.uploads.question is not None)
+            self.a.disable()
+            self.idle()
+        finally:
+            self.a._modal -= 1
+        self.a._resolve_upload.assert_not_called()
+        self.assertFalse(self.a.connected or self.a.retries or self.a.uploads.question)
+        self.assertEqual(self.calls, [("one", "root")])
 
     def test_failure_does_not_lose_next_job_or_original_retry(self):
         self.failure = UserError("Temporary failure")
@@ -158,7 +238,7 @@ class UploadQueueTests(FileViewFixture, TestCase):
             try:
                 self.release.set()
                 self.until(lambda: not self.a.busy)
-                self.assertFalse(any(c[0] == "list" for c in self.api.calls))
+                self.assertEqual(self.api.calls.count(("list", "root")), 1)
             finally:
                 self.a._modal -= 1
                 self.a._plan()
@@ -168,7 +248,7 @@ class UploadQueueTests(FileViewFixture, TestCase):
         self.drop("three")
         self.idle()
         self.assertEqual(self.calls, [("one", "root"), ("two", "root"), ("three", "root")])
-        self.assertEqual(self.api.calls.count(("list", "root")), 1)
+        self.assertEqual(self.api.calls.count(("list", "root")), 3)
 
     def test_disconnect_clears_queued_and_unconfirmed_uploads(self):
         self.begin()

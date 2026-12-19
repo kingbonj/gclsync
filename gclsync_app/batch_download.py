@@ -8,8 +8,18 @@ from pathlib import Path
 import stat
 
 from .client import FOLDER, SHORTCUT, UserError
+from .conflict_names import numbered
 from .drive import Cancelled, DriveError, Stalled, can_export, is_native
 from .drops import suggested_name
+
+
+def _validate_root(root, client):
+    if (
+        root.anchor != "/" or ".." in root.parts
+        or (root.parts[1:3] == ("run", "user") and "gvfs" in root.parts)
+        or root.is_relative_to(client.base / "offline")
+    ):
+        raise UserError("Choose a local destination outside managed offline files.")
 
 
 def _directory_id(info):
@@ -54,6 +64,33 @@ def _item_id(item):
     return item["id"]
 
 
+class SingleDownload:
+    """Save As and X Direct Save share the same pinned, retryable destination."""
+
+    def __init__(self, item, destination):
+        self.item = dict(item)
+        self.destination = Path(destination)
+        self._folders = {}
+        self._api = None
+        self._saved = None
+
+    def run(self, client):
+        if client.cancel.is_set():
+            raise Cancelled("Download cancelled.")
+        if client.api is None or (self._api is not None and self._api is not client.api):
+            raise UserError("Retry only on the original connection.")
+        self._api = client.api
+        dest = self.destination
+        _validate_root(dest.parent, client)
+        with _directory(dest.parent, self._folders) as anchor:
+            if self._saved is None:
+                saved = client.save_copy(self.item, anchor / dest.name)
+                # A late cancellation or a moved parent can trigger Retry after
+                # the link succeeded. Never publish a second copy for this job.
+                self._saved = dest.with_name(saved.name)
+        return self._saved
+
+
 class BatchDownload:
     """Keep only unfinished work and completion IDs for the current connection."""
 
@@ -62,7 +99,8 @@ class BatchDownload:
         self._pending = deque((dict(item), self.directory) for item in items)
         self._done = set()
         self._folders = {}
-        self._collisions = {}
+        self._file_numbers = {}
+        self._folder_numbers = {}
         self._api = None
         self.files = self.folders = self.skipped = 0
 
@@ -71,19 +109,20 @@ class BatchDownload:
         if client.cancel.is_set():
             raise Cancelled("Download cancelled.")
 
-    def _candidate(self, client, anchor, parent, name):
-        stem, ext = os.path.splitext(name)
+    def _create_folder(self, client, anchor, parent, name):
         key = (parent, name)
-        number = self._collisions.get(key, 1)
+        number = self._folder_numbers.get(key, 0)
         while True:
             self._check(client)
-            candidate = anchor / (name if number == 1 else f"{stem} ({number}){ext}")
+            candidate = anchor / (numbered(name, number, folder=True) if number else name)
             try:
-                candidate.lstat()  # A dangling symlink also occupies a name.
-            except FileNotFoundError:
-                return candidate
-            number += 1
-            self._collisions[key] = number
+                candidate.mkdir(mode=0o700)
+            except FileExistsError:
+                number += 1
+                continue
+            if number:
+                self._folder_numbers[key] = number + 1
+            return candidate
 
     def _visit(self, client, item, parent):
         key = _item_id(item)
@@ -122,17 +161,16 @@ class BatchDownload:
                     _item_id(entry)
                     if "parents" in entry and key not in entry["parents"]:
                         raise DriveError("A file moved outside the selected folder. Refresh and retry.")
-                dest = self._candidate(client, anchor, parent, name)
-                dest.mkdir(mode=0o700)
+                dest = self._create_folder(client, anchor, parent, name)
                 child = parent / dest.name
                 self._folders[child] = _directory_id(dest.lstat())
                 self.folders += 1
                 self._pending.extend((entry, child) for entry in listing)
             else:
-                dest = self._candidate(client, anchor, parent, name)
-                client.progress(f"Downloading {self.files + 1} · {dest.name}", 0, 0)
+                client.progress(f"Downloading {self.files + 1} · {name}", 0, 0)
                 self._check(client)
-                client.save_copy(local, dest)
+                counters = self._file_numbers.setdefault(parent, {})
+                client.save_copy(local, anchor / name, counters=counters)
                 self.files += 1
             # A repeated listing or a cycle must never duplicate a completed tree.
             self._done.add(key)
@@ -142,13 +180,7 @@ class BatchDownload:
         if client.api is None or (self._api is not None and self._api is not client.api):
             raise UserError("Retry only on the original connection.")
         self._api = client.api
-        root = self.directory
-        if (
-            root.anchor != "/" or ".." in root.parts
-            or (root.parts[1:3] == ("run", "user") and "gvfs" in root.parts)
-            or root.is_relative_to(client.base / "offline")
-        ):
-            raise UserError("Choose a local destination outside managed offline files.")
+        _validate_root(self.directory, client)
         failed = []
         reason = None
         try:

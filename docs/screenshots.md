@@ -107,6 +107,12 @@ Use the panel menu to disconnect, open your default file manager, sync offline c
 
 [![Connected Cinnamon tray menu with Disable Drive, Browse My Drive in file manager and Sync now](screenshots/tray.png)](screenshots/tray.png)
 
+## Upload conflicts
+
+Gclsync 0.7.2 on Cinnamon with a simulated Google Drive account. Check the destination and the proposed numbered filename. **Keep both** is the default. [Review the choices for files and folders](guide.md#when-names-match).
+
+[![A manual upload paused for a decision about Release notes.txt](screenshots/upload-conflict.png)](screenshots/upload-conflict.png)
+
 ## Drag and drop
 
 Gclsync 0.7.1 checks a mixed selection locally before upload. In this Cinnamon example a folder and a file will go into **Camera uploads**. The review shows the total size, subfolder count and skipped entries.
